@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "784b203196c42e373ef4c9fe464210e2",
+    "content-hash": "38a6e120819de987965e18245af8de23",
     "packages": [],
     "packages-dev": [
         {
@@ -528,16 +528,16 @@
         },
         {
             "name": "paragonie/sodium_compat",
-            "version": "v1.24.0",
+            "version": "v1.25.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/paragonie/sodium_compat.git",
-                "reference": "2cb48f26130919f92f30650bdcc30e6f4ebe45ac"
+                "reference": "04ba50f2a4990e1f337e747e3846f69fe238c9fa"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/paragonie/sodium_compat/zipball/2cb48f26130919f92f30650bdcc30e6f4ebe45ac",
-                "reference": "2cb48f26130919f92f30650bdcc30e6f4ebe45ac",
+                "url": "https://api.github.com/repos/paragonie/sodium_compat/zipball/04ba50f2a4990e1f337e747e3846f69fe238c9fa",
+                "reference": "04ba50f2a4990e1f337e747e3846f69fe238c9fa",
                 "shasum": ""
             },
             "require": {
@@ -608,9 +608,9 @@
             ],
             "support": {
                 "issues": "https://github.com/paragonie/sodium_compat/issues",
-                "source": "https://github.com/paragonie/sodium_compat/tree/v1.24.0"
+                "source": "https://github.com/paragonie/sodium_compat/tree/v1.25.2"
             },
-            "time": "2025-12-30T16:16:35+00:00"
+            "time": "2026-12-04T15:28:16+00:00"
         },
         {
             "name": "phar-io/manifest",
