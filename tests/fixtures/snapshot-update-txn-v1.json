@@ -1,0 +1,15 @@
+{
+    "capabilities": [
+        "signed_commands",
+        "restore_points",
+        "update_txn"
+    ],
+    "update_txn": {
+        "plugin_file": "woocommerce/woocommerce.php",
+        "step": "health",
+        "age_seconds": 20,
+        "open_seconds": 90,
+        "live": true,
+        "recovered": false
+    }
+}
