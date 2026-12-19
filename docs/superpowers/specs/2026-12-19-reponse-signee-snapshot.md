@@ -47,5 +47,6 @@ Sans la demande, rien ne change : WordPress sert la réponse comme avant (manage
 
 `tests/fixtures/response-signature-vectors.json` et `tests/fixtures/key-derivation-vectors.json`
 sont des copies à l'octet de ceux du manager (calculés par .NET `HMACSHA256`). Ne pas les
-modifier sans mettre à jour les deux dépôts ; les tests les comparent quand les deux dépôts sont
-côte à côte.
+modifier sans mettre à jour les deux dépôts. La comparaison à l'octet est portée par les tests du
+manager (`KeyDerivationTest`, `ResponseSignatureTest`) quand les deux dépôts sont côte à côte ;
+côté connecteur, les tests rejouent les vecteurs.

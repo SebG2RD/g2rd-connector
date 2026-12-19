@@ -84,7 +84,7 @@ final class SnapshotResponseProofTest extends TestCase {
 		$this->assert_signed( $request );
 	}
 
-	/** La signature de la requête n'est pas exigée (ici `clock_skew` : vecteur daté) : seul le jeton compte. */
+	/** La signature de la requête n'est pas exigée (ici `signature_invalid` : aucun X-G2RD-Signature) : seul le jeton compte. */
 	public function test_signee_meme_si_la_signature_de_la_requete_a_echoue_en_politique_report(): void {
 		$request = $this->authorized();
 		self::assertTrue( Auth::require_site_token( $request ) );

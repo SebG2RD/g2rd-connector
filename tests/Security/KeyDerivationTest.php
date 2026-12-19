@@ -108,19 +108,6 @@ final class KeyDerivationTest extends TestCase {
 		self::assertCount( 4, array_unique( $keys ) );
 	}
 
-	/**
-	 * Le fichier est la copie à l'octet de celui du manager (lot M2a). Comparé quand le dépôt
-	 * du manager est cloné à côté de celui-ci ; ignoré sinon (CI, copies de travail).
-	 */
-	public function test_le_fichier_est_celui_du_manager(): void {
-		$manager = dirname( __DIR__, 2 ) . '/../G2RD_manager_projet/backend/tests/fixtures/key-derivation-vectors.json';
-		if ( ! is_file( $manager ) ) {
-			self::markTestSkipped( 'Dépôt du manager absent à côté de celui-ci.' );
-		}
-
-		self::assertFileEquals( $manager, self::VECTORS );
-	}
-
 	public function test_un_contexte_inconnu_est_refuse(): void {
 		$this->expectException( \InvalidArgumentException::class );
 
