@@ -3,7 +3,8 @@
  * Vérification du paquet téléchargé, dans cet ordre : empreinte SHA-256 comparée en temps
  * constant AVANT toute ouverture de l'archive, puis contenu de l'archive (sans rien extraire) :
  * toutes les entrées dans un seul dossier racine au nom sûr, ni chemin absolu, ni `..`, ni octet
- * nul, nombre d'entrées et taille décompressée (déclarée par l'archive) bornés.
+ * nul, nombre d'entrées et taille décompressée (déclarée par l'archive) bornés. Le dossier
+ * `__MACOSX/` est ignoré pour le dossier racine, comme WordPress, sans échapper aux autres contrôles.
  *
  * @package G2RD\Connector
  */
@@ -20,6 +21,13 @@ final class PackageVerifier {
 
 	/** Taille décompressée maximale, d'après les tailles déclarées par l'archive (512 Mio). */
 	public const MAX_UNCOMPRESSED_BYTES = 536870912;
+
+	/**
+	 * Dossier ajouté par le Finder de macOS, que WordPress n'extrait pas (_unzip_file_ziparchive :
+	 * préfixe exact, casse comprise, sur le nom brut). Ses entrées passent tous les autres contrôles
+	 * et comptent dans les limites ; elles sont seulement ignorées pour le dossier racine.
+	 */
+	private const MACOSX_PREFIX = '__MACOSX/';
 
 	/**
 	 * @param int $max_entries            Bornes (réduites par les tests).
@@ -77,8 +85,13 @@ final class PackageVerifier {
 					throw new InstallRefused( InstallRefused::ARCHIVE_INVALID );
 				}
 
-				$entry_root = self::entry_root( (string) $stat['name'] );
-				if ( null !== $root && $entry_root !== $root ) {
+				$name       = (string) $stat['name'];
+				$entry_root = self::entry_root( $name );
+				// Contrôles ci-dessus faits sur toutes les entrées ; WordPress n'extrait pas ce dossier.
+				if ( str_starts_with( $name, self::MACOSX_PREFIX ) ) {
+					continue;
+				}
+				if ( ! InstallRequest::is_valid_folder( $entry_root ) || ( null !== $root && $entry_root !== $root ) ) {
 					throw new InstallRefused( InstallRefused::ARCHIVE_INVALID );
 				}
 				$root = $entry_root;
@@ -87,12 +100,18 @@ final class PackageVerifier {
 			$zip->close();
 		}
 
-		return (string) $root;
+		if ( null === $root ) {
+			// Rien que des entrées __MACOSX/ : WordPress n'aurait rien à installer.
+			throw new InstallRefused( InstallRefused::ARCHIVE_INVALID );
+		}
+		return $root;
 	}
 
 	/**
-	 * Dossier racine d'une entrée confinée, ou refus. Une entrée sans barre est un fichier posé à
-	 * la racine de l'archive : refusé (WordPress attend un dossier par extension).
+	 * Premier segment d'une entrée confinée, ou refus (le nom du dossier est contrôlé par
+	 * l'appelant). Une entrée sans barre est un fichier posé à la racine de l'archive : refusé
+	 * (WordPress attend un dossier par extension), `.DS_Store` compris : WordPress ne l'ignore pas
+	 * et verrait deux entrées à la racine.
 	 *
 	 * @throws InstallRefused ARCHIVE_INVALID
 	 */
@@ -102,7 +121,7 @@ final class PackageVerifier {
 			throw new InstallRefused( InstallRefused::ARCHIVE_INVALID );
 		}
 		$segments = explode( '/', $name );
-		if ( in_array( '..', $segments, true ) || count( $segments ) < 2 || ! InstallRequest::is_valid_folder( $segments[0] ) ) {
+		if ( in_array( '..', $segments, true ) || count( $segments ) < 2 ) {
 			throw new InstallRefused( InstallRefused::ARCHIVE_INVALID );
 		}
 		return $segments[0];

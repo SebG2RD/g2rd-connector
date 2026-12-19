@@ -17,9 +17,57 @@ final class UpdateGateTest extends BackupTestCase {
 	];
 
 	public function test_la_liste_fermee_des_commandes(): void {
-		self::assertSame( [ 'update_plugin', 'update_theme', 'update_core', 'update_translations', 'rollback_plugin', 'rollback_core' ], UpdateGate::COMMANDS );
+		self::assertSame( [ 'update_plugin', 'update_theme', 'update_core', 'update_translations', 'rollback_plugin', 'rollback_core', 'install_plugin_url', 'install_theme_url' ], UpdateGate::COMMANDS );
 		self::assertFalse( UpdateGate::applies_to( 'optimize_database' ) );
 		self::assertFalse( UpdateGate::applies_to( 'clear_cache' ) );
+	}
+
+	public function test_d_installation_refusee_comme_une_mise_a_jour_pendant_une_tranche(): void {
+		$this->settings( [ 'backup_enabled' => true ] );
+		$this->put_state(
+			[
+				'phase' => BackupState::DB,
+				'slice' => [
+					'started_at' => time() - 5,
+					'budget'     => 20,
+				],
+			]
+		);
+		$this->wpdb->held_elsewhere[ $this->lock_name() ] = true;
+		$appelee = false;
+
+		$resultat = UpdateGate::around(
+			'install_plugin_url',
+			static function () use ( &$appelee ): array {
+				$appelee = true;
+				return self::DONE;
+			}
+		);
+
+		self::assertFalse( $appelee, 'rien de téléchargé ni d\'installé' );
+		self::assertSame( 'backup_slice_running', $resultat['error_code'] );
+		self::assertGreaterThanOrEqual( 19, $resultat['retry_after'] );
+		self::assertSame( BackupState::DB, BackupState::load()['state']['phase'] );
+	}
+
+	public function test_une_installation_interrompt_la_copie_en_cours_et_tient_le_verrou(): void {
+		$this->settings( [ 'backup_enabled' => true ] );
+		$this->put_state( [ 'phase' => BackupState::FILES ] );
+		$vu = null;
+
+		$resultat = UpdateGate::around(
+			'install_theme_url',
+			function () use ( &$vu ): array {
+				$vu = [ UpdateWitness::load()['entries'], $this->wpdb->held_here ];
+				return self::DONE;
+			}
+		);
+
+		self::assertSame( self::DONE, $resultat );
+		self::assertSame( BackupState::ABORT, BackupState::load()['state']['phase'] );
+		self::assertSame( 'install_theme_url', $vu[0][0]['command'] );
+		self::assertSame( [ $this->lock_name() => 1 ], $vu[1], 'verrou tenu pendant toute l\'installation' );
+		self::assertSame( [], $this->wpdb->held_here, 'verrou rendu' );
 	}
 
 	public function test_a_porte_transparente_sauvegardes_eteintes_aucun_verrou_aucune_ecriture(): void {

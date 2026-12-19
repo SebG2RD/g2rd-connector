@@ -1,8 +1,8 @@
 <?php
 /**
  * Porte des mises à jour (décision n° 16 : la mise à jour passe, la sauvegarde cède). Toute commande
- * qui change le code ou le schéma (COMMANDS) y passe avant de toucher à quoi que ce soit, quelle que
- * soit sa route : /command et la file (CommandExecutor::run()), la route en arrière-plan
+ * qui change le code ou le schéma (COMMANDS, installation par URL comprise) y passe avant de
+ * toucher à quoi que ce soit, quelle que soit sa route : /command et la file (CommandExecutor::run()), la route en arrière-plan
  * (CommandRunsController::accept(), passage gardé jusqu'à AfterResponseRunner::clean_up()). Elle se
  * place après les contrôles existants (jeton, signature, nonce), dont les refus ne changent pas.
  *
@@ -41,8 +41,13 @@ use G2RD\Connector\Support\MysqlLock;
 
 final class UpdateGate {
 
-	/** Commandes qui changent le code ou le schéma (liste fermée, § 11.2 point 1). */
-	public const COMMANDS = [ 'update_plugin', 'update_theme', 'update_core', 'update_translations', 'rollback_plugin', 'rollback_core' ];
+	/**
+	 * Commandes qui changent le code ou le schéma (liste fermée, § 11.2 point 1). L'installation par
+	 * URL y est (décision du 19/12/2026) : elle ajoute du code, et la porte s'ouvre avant son
+	 * téléchargement (verrou tenu pendant tout le téléchargement, copie en cours interrompue même si
+	 * l'installation est ensuite refusée).
+	 */
+	public const COMMANDS = [ 'update_plugin', 'update_theme', 'update_core', 'update_translations', 'rollback_plugin', 'rollback_core', 'install_plugin_url', 'install_theme_url' ];
 
 	private const REASON = 'interrupted_by_update';
 

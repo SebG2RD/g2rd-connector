@@ -41,6 +41,15 @@ final class PackageVerifierTest extends InstallTestCase {
 			$zip->addFromString( $name, $content );
 		}
 		$zip->close();
+
+		// Le nom stocké doit être celui voulu : sinon un test de refus passerait pour une autre raison.
+		self::assertTrue( $zip->open( $path, \ZipArchive::RDONLY ) );
+		$stored = [];
+		for ( $i = 0; $i < $zip->count(); $i++ ) {
+			$stored[] = (string) $zip->getNameIndex( $i );
+		}
+		$zip->close();
+		self::assertSame( array_map( 'strval', array_keys( $entries ) ), $stored );
 		return $path;
 	}
 
@@ -126,7 +135,74 @@ final class PackageVerifierTest extends InstallTestCase {
 				],
 			],
 			'racine invalide'        => [ [ '.hidden/a.php' => '1' ] ],
+			'__MACOSX avec remontée' => [
+				[
+					'premium/a.php'        => '1',
+					'__MACOSX/../evil.php' => '2',
+				],
+			],
+			'__MACOSX remontée profonde' => [
+				[
+					'premium/a.php'                   => '1',
+					'__MACOSX/premium/../../evil.php' => '2',
+				],
+			],
+			// WordPress ne saute que le préfixe exact « __MACOSX/ » : avec une barre inverse, il extrairait l'entrée.
+			'__MACOSX barre inverse' => [
+				[
+					'premium/a.php'     => '1',
+					'__MACOSX\\evil.php' => '2',
+				],
+			],
+			'__macosx en minuscules' => [
+				[
+					'premium/a.php'     => '1',
+					'__macosx/evil.php' => '2',
+				],
+			],
+			'seulement __MACOSX'     => [
+				[
+					'__MACOSX/'           => '',
+					'__MACOSX/._premium'  => 'x',
+				],
+			],
+			// WordPress ne l'ignore pas : il verrait deux entrées à la racine et n'installerait pas le dossier.
+			'.DS_Store à la racine'  => [
+				[
+					'premium/a.php' => '1',
+					'.DS_Store'     => 'x',
+				],
+			],
 		];
+	}
+
+	public function test_archive_du_finder_avec_macosx_et_ds_store_acceptee(): void {
+		$zip = $this->zip(
+			[
+				'premium/'                    => '',
+				'premium/premium.php'         => '<?php // Plugin Name: Premium',
+				'premium/.DS_Store'           => 'x',
+				'__MACOSX/'                   => '',
+				'__MACOSX/._premium'          => 'x',
+				'__MACOSX/.DS_Store'          => 'x',
+				'__MACOSX/premium/._premium.php' => 'x',
+			]
+		);
+		self::assertSame( 'premium', ( new PackageVerifier() )->verify( $zip, self::sha( $zip ), null ) );
+		self::assertSame( 'premium', ( new PackageVerifier() )->verify( $zip, self::sha( $zip ), 'premium' ) );
+	}
+
+	public function test_les_entrees_macosx_comptent_dans_les_limites(): void {
+		$zip = $this->zip(
+			[
+				'premium/a.php'          => '1',
+				'__MACOSX/premium/._a'   => '2',
+				'__MACOSX/premium/._b'   => str_repeat( 'b', 5000 ),
+			]
+		);
+		self::assert_refused( InstallRefused::ARCHIVE_INVALID, static fn () => ( new PackageVerifier( 2 ) )->verify( $zip, self::sha( $zip ), null ) );
+		self::assert_refused( InstallRefused::ARCHIVE_INVALID, static fn () => ( new PackageVerifier( 100, 4000 ) )->verify( $zip, self::sha( $zip ), null ) );
+		self::assertSame( 'premium', ( new PackageVerifier( 3, 6000 ) )->verify( $zip, self::sha( $zip ), null ) );
 	}
 
 	/**

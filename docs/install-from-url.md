@@ -22,6 +22,26 @@ connecteur : les commandes `install_plugin_url` et `install_theme_url`.
 - Elles sont aussi admises par la route en arrière-plan (`AsyncCommands::ADMITTED`), comme
   `update_plugin` : ce sont des commandes longues. La plateforme d'aujourd'hui les envoie par
   `/command` en synchrone.
+- **Droits** (décision du 19/12/2026) : aucun utilisateur WordPress n'est connecté pendant une
+  commande signée. Le droit d'installer est donc celui du **site**, `wp_is_file_mod_allowed()`
+  (contexte `g2rd_install_from_url`, filtre `file_mod_allowed`) : il tient lieu des capacités
+  `install_plugins` / `install_themes`, qui sont refusées à tous les utilisateurs dans les mêmes
+  cas (`DISALLOW_FILE_MODS`). L'autorisation de la personne est contrôlée par la plateforme, qui
+  signe la commande.
+- **Porte des mises à jour** (décision du 19/12/2026) : les deux commandes sont dans la liste
+  fermée `Backup\Gate\UpdateGate::COMMANDS`, avec `update_plugin` et les autres commandes qui
+  changent le code. Une installation est traitée exactement comme une mise à jour vis-à-vis des
+  sauvegardes, par les deux routes (`CommandExecutor::run()` et `CommandRunsController::accept()`) :
+  - sauvegardes éteintes et aucune en cours : porte transparente (une lecture, rien d'autre) ;
+  - copie de sauvegarde en cours (base ou fichiers) : elle est interrompue
+    (`interrupted_by_update`) et l'installation passe ;
+  - tranche de sauvegarde en train de tourner (verrou tenu, aucune mise à jour au témoin) : refus
+    réessayable `backup_slice_running` avec `retry_after`, rien n'est téléchargé (§ 2.4).
+
+  La porte ne **déclenche pas** de sauvegarde : elle fait céder une sauvegarde en cours, comme pour
+  une mise à jour. Elle s'ouvre **avant le téléchargement** : le verrou est tenu pendant tout le
+  téléchargement, et une copie en cours est interrompue même si l'installation est ensuite refusée
+  (mauvaise empreinte, archive invalide…).
 
 ### 2.2 Charge utile (envoyée par `RemoteCommandClient::installPayload()`)
 
@@ -72,9 +92,13 @@ action », sans URL, jeton, chemin ni texte tiers non filtré.
 | `install_download_failed` | erreur réseau, délai dépassé, réponse non 200, trop de redirections, hôte introuvable | oui |
 | `install_too_large` | taille annoncée ou reçue supérieure à la limite | oui |
 | `install_hash_mismatch` | SHA-256 du fichier reçu différent de l'empreinte attendue | oui |
-| `install_archive_invalid` | archive illisible, vide, chemin absolu ou `..`, plusieurs dossiers racine, trop d'entrées ou trop volumineuse décompressée, dossier racine différent du `slug` | oui |
+| `install_archive_invalid` | archive illisible, vide, chemin absolu ou `..` (dans `__MACOSX/` aussi), plusieurs dossiers racine, fichier à la racine (`.DS_Store` compris), trop d'entrées ou trop volumineuse décompressée, dossier racine différent du `slug` | oui |
 | `install_already_installed` | le dossier existe déjà (extension ou thème installé) : utiliser la mise à jour | oui |
 | `install_failed` | WordPress a refusé ou raté l'installation (archive qui n'est pas une extension/un thème, copie en échec) | WordPress nettoie sa copie |
+| `backup_slice_running` (+ `retry_after`) | porte des mises à jour : une tranche de sauvegarde tourne (§ 2.1). Code commun aux mises à jour (contrat `backup-refusal-v1.json`) ; HTTP 409 sur la route en arrière-plan | oui (rien téléchargé) |
+
+À vérifier côté plateforme (non traité ici) : qu'elle réessaie `backup_slice_running` après
+`retry_after` pour une installation comme pour une mise à jour.
 
 ### 2.5 Capacité annoncée
 
@@ -99,6 +123,7 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
 
 ## 4. Déroulé
 
+0. Porte des mises à jour (`UpdateGate`, § 2.1), avant tout le reste.
 1. `InstallRequest::from_payload()` valide la charge utile (refus `install_invalid_request`).
 2. `InstallFromUrlCommand` vérifie que le site permet l'installation (`install_not_allowed`).
 3. `BoundedDownloader` télécharge vers un fichier temporaire créé par `wp_tempnam()` (dossier
@@ -117,7 +142,12 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
 4. `PackageVerifier` compare le SHA-256 du fichier (`hash_equals`) **avant toute
    ouverture de l'archive**, puis contrôle l'archive : entrées confinées dans un seul dossier
    racine, ni chemin absolu, ni `..`, ni octet nul, 20 000 entrées et 512 Mio décompressés au
-   plus, dossier racine conforme au `slug` demandé.
+   plus, dossier racine conforme au `slug` demandé. Les entrées dont le nom brut commence par
+   `__MACOSX/` (ajoutées par le Finder de macOS) sont ignorées pour le dossier racine, comme
+   WordPress qui ne les extrait pas (même préfixe exact, casse comprise) ; elles passent tous les
+   autres contrôles et comptent dans les limites. Un `.DS_Store` **dans** le dossier racine
+   passe ; à la racine de l'archive il est refusé, car WordPress ne l'ignore pas : il verrait
+   deux entrées et n'installerait pas le dossier.
 5. `PackageInstaller` refuse si le dossier racine existe déjà, puis installe avec
    `Plugin_Upgrader::install()` / `Theme_Upgrader::install()` sur le **fichier local
    vérifié** (jamais l'URL distante), skin silencieuse, sans écrasement, sans vider le
@@ -143,7 +173,8 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
 | Écrasement d'une extension existante | Refus `install_already_installed`, et `overwrite_package => false` |
 | Fuite de secrets (URL signée, jeton) | Ni l'URL ni ses paramètres dans les messages ni les journaux ; texte tiers filtré par `FilteredError` |
 | Fichier temporaire oublié | Suppression dans un `finally` |
-| Sauvegarde en cours pendant l'installation | Le second filet des sauvegardes (`UpdateWatcher`, filtre `upgrader_pre_download`) voit aussi une installation |
+| Sauvegarde en cours pendant l'installation | Porte des mises à jour (`UpdateGate::COMMANDS`, § 2.1) : la copie en cours cède, une tranche en cours fait refuser `backup_slice_running` ; second filet `UpdateWatcher` (filtre `upgrader_pre_download`) |
+| Activation qui casse la réponse | Activation seulement si demandée, dans le bac à sable de WordPress ; risque accepté, voir « Risques restants » |
 
 ### Risques restants (non traités)
 
@@ -153,10 +184,12 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
   le bloque pas.
 - **Système de fichiers non direct** : la capacité est annoncée, mais sans identifiants FTP dans
   `wp-config.php` l'upgrader échoue (`install_failed`), comme une mise à jour.
-- **Archives avec `__MACOSX/`** (créées par le Finder de macOS) : refusées (deux dossiers racine),
-  alors que WordPress les ignorerait.
-- **Activation non silencieuse** : un crochet d'activation qui appelle `exit` couperait la réponse
-  (installation faite, réponse perdue).
+- **Activation non silencieuse** (gardée, décision du 19/12/2026) : à la première activation,
+  les crochets de l'extension doivent tourner (création de tables et d'options), d'où le mode non
+  silencieux. Un crochet d'activation qui appelle `exit` ou `die` couperait la réponse :
+  l'installation et l'activation sont faites, mais la plateforme ne reçoit pas de réponse
+  (délai dépassé ou corps vide) et le rapporte en échec. Le prochain inventaire montre l'extension
+  installée ; un nouvel essai tomberait sur `install_already_installed`.
 
 - **Réassociation DNS** entre la résolution du connecteur et celle de cURL (IPv6 comprise) :
   réduite par la liste d'hôtes (il faudrait contrôler le DNS d'un hôte GitHub) et par

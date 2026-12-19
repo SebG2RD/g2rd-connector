@@ -197,7 +197,8 @@ final class CommandRunsController {
 	 *      même numéro (une autre requête est en train de l'accepter) → « déjà reçue » dès
 	 *      que l'enregistrement paraît, relu pendant 1,5 s au plus, 500 sinon
 	 *      (await_reception()) ;
-	 *   6 bis. porte des mises à jour (UpdateGate::COMMANDS seulement) : une tranche de
+	 *   6 bis. porte des mises à jour (UpdateGate::COMMANDS seulement, installations par URL
+	 *      comprises) : une tranche de
 	 *      sauvegarde tient le verrou sans tenir le créneau (tranche passée par `/command`) →
 	 *      créneau rendu, 409 `backup_slice_running`, rien n'est enregistré ; sinon le passage
 	 *      reste ouvert jusqu'à AfterResponseRunner::clean_up() ;
