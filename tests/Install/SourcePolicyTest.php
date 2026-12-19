@@ -136,6 +136,51 @@ final class SourcePolicyTest extends InstallTestCase {
 	}
 
 	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function ipv6_non_publiques(): array {
+		return [
+			'boucle'                => [ '::1' ],
+			'non spécifiée'         => [ '::' ],
+			'lien local'            => [ 'fe80::1' ],
+			'unique locale'         => [ 'fd12:3456::1' ],
+			'site local'            => [ 'fec0::1' ],
+			'multidiffusion'        => [ 'ff02::1' ],
+			'rebut 100::/64'        => [ '100::1' ],
+			'documentation'         => [ '2001:db8::1' ],
+			'teredo'                => [ '2001:0:4136:e378:8000:63bf:3fff:fdd2' ],
+			'6to4 publique'         => [ '2002:8c52:7903::1' ],
+			'6to4 privée'           => [ '2002:a00:1::1' ],
+			'nat64'                 => [ '64:ff9b::a00:1' ],
+			'nat64 local'           => [ '64:ff9b:1::a00:1' ],
+			'v4 mappée boucle'      => [ '::ffff:127.0.0.1' ],
+			'v4 mappée privée'      => [ '::ffff:10.0.0.1' ],
+			'v4 mappée métadonnées' => [ '::ffff:169.254.169.254' ],
+			'v4 compatible privée'  => [ '::10.0.0.1' ],
+			'v4 compatible partagée' => [ '::100.64.0.7' ],
+		];
+	}
+
+	/**
+	 * La table d'octets seule, sans filter_var : en PHP 8.4, ses drapeaux refusent déjà une
+	 * partie de ces adresses, et masqueraient une table incomplète, qui seule protège en 8.1.
+	 *
+	 * @dataProvider ipv6_non_publiques
+	 */
+	public function test_table_ipv6_refuse_sans_filter_var( string $ip ): void {
+		self::assertFalse( self::is_public_v6( $ip ) );
+	}
+
+	public function test_table_ipv6_laisse_passer_une_adresse_publique(): void {
+		self::assertTrue( self::is_public_v6( '2606:50c0:8000::153' ) );
+		self::assertTrue( self::is_public_v6( '2a01:4f8::1' ) );
+	}
+
+	private static function is_public_v6( string $ip ): bool {
+		return ( new \ReflectionMethod( SourcePolicy::class, 'is_public_v6' ) )->invoke( null, (string) inet_pton( $ip ) );
+	}
+
+	/**
 	 * IPv4 incluse dans une IPv6 (::ffff:a.b.c.d, ::a.b.c.d) : jugée comme l'IPv4 qu'elle porte,
 	 * en plus des contrôles IPv6 (jamais d'assouplissement).
 	 */

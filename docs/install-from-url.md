@@ -56,8 +56,9 @@ connecteur : les commandes `install_plugin_url` et `install_theme_url`.
   une mise à jour. Elle s'ouvre **avant le téléchargement** : le verrou est tenu pendant tout le
   téléchargement, et une copie en cours est interrompue même si l'installation est ensuite refusée
   (mauvaise empreinte, archive invalide… et aussi interrupteur local éteint : la porte passe
-  avant la commande, sur les deux routes). Limite acceptée : la plateforme n'envoie pas la
-  commande sans la capacité, qui n'est pas annoncée interrupteur éteint.
+  avant la commande, sur les deux routes). Limite connue, à valider par le propriétaire : elle
+  suppose que la plateforme n'envoie pas la commande sans la capacité (non annoncée interrupteur
+  éteint), ce qui est à vérifier côté plateforme.
 
 ### 2.2 Charge utile (envoyée par `RemoteCommandClient::installPayload()`)
 
@@ -188,10 +189,13 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
    ses crochets créent tables et options ; bac à sable de WordPress, jamais d'activation
    forcée), thème par `switch_theme()` seulement s'il existe, sans erreur (parent présent) et
    autorisé sur le site (multisite) ; sinon `theme_not_activated` (cas d'un thème enfant dont le
-   parent manque : installé, jamais activé ; installer d'abord le parent).
+   parent manque : installé, jamais activé ; installer d'abord le parent). Sans activation
+  demandée, la commande réussit sans signaler le parent manquant.
 7. Le fichier temporaire est supprimé dans un `finally` (succès, refus ou exception), et une
    fonction de fin de processus (`register_shutdown_function`) le supprime aussi si un crochet
-   d'activation appelle `exit` ou provoque une erreur fatale.
+   d'activation appelle `exit` ou provoque une erreur fatale. Valable sur les deux routes : la
+   route en arrière-plan exécute la commande dans le déroulé normal de la requête
+   (`rest_pre_serve_request`), jamais dans une fonction d'arrêt.
 
 ## 5. Menaces et parades
 
@@ -232,8 +236,10 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
   témoin de vie et le ramassage des exécutions mortes ; la façon dont la plateforme rapporte ce
   cas n'est pas vérifiée ici. Le fichier temporaire, lui, est déjà supprimé (§ 4, étapes 6 et 7).
 
-- **Réassociation DNS** : éliminée avec le transport cURL de WordPress (adresse épinglée,
-  `CURLOPT_RESOLVE`). Sans cURL (transport de repli `fsockopen`), le crochet `http_api_curl` ne
+- **Réassociation DNS** : adresse épinglée avec le transport cURL de WordPress
+  (`CURLOPT_RESOLVE`), à confirmer à l'essai réel (aucun essai unitaire n'exécute la vraie requête ;
+  un `curl_setopt` refusé passerait sans bruit). Une seule adresse est épinglée : cURL ne se
+  rabat plus sur les autres adresses de l'hôte. Sans cURL (transport de repli `fsockopen`), le crochet `http_api_curl` ne
   se déclenche pas : la réassociation reste possible, réduite par la liste d'hôtes (il faudrait
   contrôler le DNS d'un hôte GitHub) et par `reject_unsafe_urls`. Un filtre tiers sur
   `http_api_curl` qui remplacerait `CURLOPT_RESOLVE` le défait aussi.
