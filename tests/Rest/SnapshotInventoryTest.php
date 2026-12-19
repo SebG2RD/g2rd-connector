@@ -111,6 +111,8 @@ final class SnapshotInventoryTest extends SnapshotTestCase {
 				'next_run'      => 'null',
 			],
 			'capabilities'      => [ 'list' => 'string' ],
+			// Preuve d'adresse (1.19) : compteur des réponses non signées faute d'en-têtes.
+			'response_proof'    => [ 'entetes_deja_envoyes' => 'int' ],
 			'restore_points'    => [
 				'items'        => 'list',
 				'count'        => 'int',

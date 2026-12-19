@@ -534,9 +534,9 @@ final class AfterResponseRunner {
 	 * `_jsonp` dans l'adresse : WordPress écrit la réponse en appel de fonction. `_envelope` :
 	 * par prudence seulement, WordPress l'applique avant le filtre (cf. l'en-tête de la
 	 * classe). Lus dans $_GET par WP_REST_Server::serve_request(), copiés dans les
-	 * paramètres d'adresse de la requête.
+	 * paramètres d'adresse de la requête. Relu aussi par Rest\SnapshotResponseProof.
 	 */
-	private static function wordpress_wraps( mixed $request ): bool {
+	public static function wordpress_wraps( mixed $request ): bool {
 		if ( ! $request instanceof WP_REST_Request ) {
 			return false;
 		}

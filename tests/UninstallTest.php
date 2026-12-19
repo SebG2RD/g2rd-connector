@@ -14,6 +14,7 @@ use G2RD\Connector\PhpErrors\Buffer;
 use G2RD\Connector\PhpErrors\LogTail;
 use G2RD\Connector\Rest\DbHealth;
 use G2RD\Connector\Rest\SnapshotController;
+use G2RD\Connector\Rest\SnapshotResponseProof;
 use G2RD\Connector\Rollback\Core\ProtectedCoreUpdate;
 use G2RD\Connector\Rollback\UpdateTransaction;
 use G2RD\Connector\Settings;
@@ -173,6 +174,25 @@ final class UninstallTest extends TestCase {
 
 		self::assertContains( '1:' . DbHealth::OPTION, $deleted );
 		self::assertContains( '2:' . DbHealth::OPTION, $deleted );
+	}
+
+	/** Compteur de la preuve d'adresse (cf. Rest\SnapshotResponseProof) : retiré sur chaque blog. */
+	public function test_le_compteur_de_la_reponse_signee_est_retire_sur_chaque_blog(): void {
+		$deleted = [];
+		Functions\when( 'delete_option' )->alias(
+			function ( string $key ) use ( &$deleted ): bool {
+				$deleted[] = $this->blog . ':' . $key;
+				unset( $this->options[ $key ] );
+				return true;
+			}
+		);
+		$this->options[ SnapshotResponseProof::OPTION ] = 3;
+
+		$this->uninstall();
+
+		self::assertArrayNotHasKey( SnapshotResponseProof::OPTION, $this->options );
+		self::assertContains( '1:' . SnapshotResponseProof::OPTION, $deleted );
+		self::assertContains( '2:' . SnapshotResponseProof::OPTION, $deleted );
 	}
 
 	/**
