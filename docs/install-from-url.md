@@ -186,10 +186,13 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
   `wp-config.php` l'upgrader échoue (`install_failed`), comme une mise à jour.
 - **Activation non silencieuse** (gardée, décision du 19/12/2026) : à la première activation,
   les crochets de l'extension doivent tourner (création de tables et d'options), d'où le mode non
-  silencieux. Un crochet d'activation qui appelle `exit` ou `die` couperait la réponse :
-  l'installation et l'activation sont faites, mais la plateforme ne reçoit pas de réponse
-  (délai dépassé ou corps vide) et le rapporte en échec. Le prochain inventaire montre l'extension
-  installée ; un nouvel essai tomberait sur `install_already_installed`.
+  silencieux. Un crochet qui appelle `exit` ou `die` pendant l'activation couperait la réponse :
+  l'installation est faite, la plateforme ne reçoit pas le compte rendu. L'état d'activation dépend
+  du crochet : `activate_plugin()` enregistre l'extension comme active **après**
+  `activate_{extension}` (sortie là : extension inactive) et **avant** `activated_plugin` (sortie
+  là : extension active). Le prochain inventaire fait foi ; un nouvel essai tomberait sur
+  `install_already_installed`. La façon dont la plateforme rapporte une réponse coupée n'est pas
+  vérifiée ici.
 
 - **Réassociation DNS** entre la résolution du connecteur et celle de cURL (IPv6 comprise) :
   réduite par la liste d'hôtes (il faudrait contrôler le DNS d'un hôte GitHub) et par
