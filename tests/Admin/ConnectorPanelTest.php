@@ -104,6 +104,7 @@ final class ConnectorPanelTest extends TestCase {
 				'Connexion directe depuis G2RD',
 				'Sauvegardes chiffrées',
 				'IPv4 vers le stockage des sauvegardes',
+				'Installation par adresse',
 				'Relevé des erreurs PHP',
 				'Exiger des commandes signées',
 			],
@@ -205,7 +206,7 @@ final class ConnectorPanelTest extends TestCase {
 	 * actif, alors que seul « Enregistrer » (en haut, dans « Connexion au
 	 * manager ») l'applique, et que quitter l'onglet le perd : sous le dernier
 	 * réglage, un rappel annoncé (aria-live) le dit, avec un second bouton
-	 * « Enregistrer ». Le rappel compare les dix réglages envoyés par
+	 * « Enregistrer ». Le rappel compare les onze réglages envoyés par
 	 * l'enregistrement à leur valeur enregistrée.
 	 */
 	public function test_les_modifications_non_enregistrees_sont_signalees_sous_les_reglages(): void {
@@ -216,11 +217,11 @@ final class ConnectorPanelTest extends TestCase {
 		self::assertArrayHasKey( 1, $charge, 'settingsPayload introuvable dans le panneau.' );
 		preg_match_all( '/^\s*(\w+):/m', $charge[1], $cles );
 		self::assertSame(
-			[ 'manager_url', 'heartbeat_enabled', 'events_enabled', 'remote_commands_enabled', 'force_ipv4_to_manager', 'allow_direct_login', 'backup_enabled', 'force_ipv4_to_storage', 'php_errors_enabled', 'signature_required' ],
+			[ 'manager_url', 'heartbeat_enabled', 'events_enabled', 'remote_commands_enabled', 'force_ipv4_to_manager', 'allow_direct_login', 'backup_enabled', 'force_ipv4_to_storage', 'install_from_url_enabled', 'php_errors_enabled', 'signature_required' ],
 			$cles[1],
-			'« Enregistrer » doit envoyer les dix réglages, relevé des erreurs PHP compris.'
+			'« Enregistrer » doit envoyer les onze réglages, relevé des erreurs PHP et installation par adresse compris.'
 		);
-		self::assertStringContainsString( 'Mêmes dix réglages', $panneau );
+		self::assertStringContainsString( 'Mêmes onze réglages', $panneau );
 		self::assertStringContainsString( 'const pending = hasPendingChanges( state, saved );', $panneau );
 		self::assertMatchesRegularExpression(
 			'/aria-live="polite"\s*>\s*\{ pending && \(\s*<Status cx=\{ cx \} tone="warn">\s*Modifications non enregistrées\s*<\/Status>/',
@@ -562,6 +563,20 @@ final class ConnectorPanelTest extends TestCase {
 		self::assertStringContainsString( 'g2rd-connector-setting-lock', $css, 'mise en page de la mention' );
 		self::assertMatchesRegularExpression( '/className="g2rd-connector-setting-lock".*cx\(\s*\x27chip\x27,\s*\x27chip--muted\x27\s*\)/s', $panneau, 'mention rendue avec la pastille existante (chip--muted), pas un motif nouveau' );
 		self::assertSame( 0, preg_match( '/(?<![\w-])is-locked/', self::sans_commentaires( self::source( 'includes/Admin/Page.php' ) ) ), 'la page de secours garde sa case grisée native' );
+	}
+
+	/**
+	 * Installation par adresse : même règle que la page de secours. Verrou (constante ou site
+	 * secondaire) : interrupteur grisé et décoché, la phrase du serveur à la place de l'aide.
+	 */
+	public function test_interrupteur_de_l_installation_par_adresse(): void {
+		$panneau = self::panneau();
+
+		self::assertStringContainsString( 'install_from_url_enabled: d.installFromUrlEnabled,', $panneau, 'valeur enregistrée envoyée telle quelle' );
+		self::assertMatchesRegularExpression( '/id="g2rd-connector-install-from-url".*?checked=\{\s*state\.installFromUrlEnabled\s*&&\s*state\.installFromUrlLock === null\s*\}.*?disabled=\{\s*anyBusy \|\| state\.installFromUrlLock !== null\s*\}/s', $panneau );
+		self::assertMatchesRegularExpression( '/function installFromUrlDescription\(.*?if \( d\.installFromUrlLock !== null \) \{\s*return d\.installFromUrlLock;/s', $panneau );
+		self::assertStringContainsString( 'installFromUrlEnabled: boolean;', self::source( 'assets/admin/src/index.tsx' ) );
+		self::assertStringContainsString( 'installFromUrlLock: string | null;', self::source( 'assets/admin/src/index.tsx' ) );
 	}
 
 	/**

@@ -158,6 +158,64 @@ final class PackageInstallerTest extends InstallTestCase {
 		self::assertSame( CommandExecutor::ACTIVATION_ACTIVE, $result['activation'] );
 	}
 
+	/**
+	 * Un crochet d'activation qui appelle exit couperait le processus avant le finally de la
+	 * commande : le paquet est déjà supprimé quand l'activation commence.
+	 */
+	public function test_paquet_supprime_apres_l_upgrader_et_avant_l_activation(): void {
+		$zip = $this->base . '/paquet.zip';
+		file_put_contents( $zip, 'PK' );
+		Functions\when( 'wp_delete_file' )->alias(
+			static function ( string $file ): void {
+				unlink( $file );
+			}
+		);
+		Functions\when( 'get_plugins' )->justReturn( [ 'premium.php' => [ 'Version' => '1.0' ] ] );
+		Functions\when( 'is_plugin_active' )->justReturn( false );
+		$present_a_l_activation = null;
+		Functions\when( 'activate_plugin' )->alias(
+			static function () use ( $zip, &$present_a_l_activation ) {
+				$present_a_l_activation = file_exists( $zip );
+				return null;
+			}
+		);
+
+		$this->installer()->install( self::request( 'plugin', true ), $zip, 'premium' );
+
+		self::assertSame( $zip, $this->upgrades[0]['zip'], 'WordPress reçoit le paquet local' );
+		self::assertFalse( $present_a_l_activation );
+		self::assertFileDoesNotExist( $zip );
+	}
+
+	public function test_paquet_supprime_meme_si_l_upgrader_echoue(): void {
+		$zip = $this->base . '/paquet.zip';
+		file_put_contents( $zip, 'PK' );
+		Functions\when( 'wp_delete_file' )->alias(
+			static function ( string $file ): void {
+				unlink( $file );
+			}
+		);
+
+		self::assert_refused( InstallRefused::FAILED, fn () => $this->installer( false )->install( self::request( 'theme' ), $zip, 'premium' ) );
+		self::assertFileDoesNotExist( $zip );
+	}
+
+	/**
+	 * Theme_Upgrader::install() ajoute lui-même check_parent_theme_filter (priorité 10), qui
+	 * téléchargerait un parent manquant depuis wordpress.org, hors empreinte et hors liste
+	 * d'hôtes : le crochet posé avant (priorité 9) le retire pendant l'installation.
+	 * La doublure $upgrade des autres tests contourne run_upgrader() : seul ce test le couvre.
+	 */
+	public function test_telechargement_du_theme_parent_retire_pendant_l_installation(): void {
+		$upgrader = new \Theme_Upgrader( new \stdClass() );
+		add_filter( 'upgrader_post_install', [ $upgrader, 'check_parent_theme_filter' ], 10, 3 );
+
+		$skip = PackageInstaller::without_parent_download( $upgrader );
+
+		self::assertSame( 'réponse', $skip( 'réponse' ), 'la réponse de l’installation passe telle quelle' );
+		self::assertFalse( has_filter( 'upgrader_post_install', [ $upgrader, 'check_parent_theme_filter' ] ) );
+	}
+
 	public function test_activation_ratee_ne_fait_pas_echouer_l_installation(): void {
 		Functions\when( 'get_plugins' )->justReturn( [ 'premium.php' => [ 'Version' => '1.0' ] ] );
 		Functions\when( 'is_plugin_active' )->justReturn( false );

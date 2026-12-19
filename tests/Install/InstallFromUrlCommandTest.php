@@ -16,9 +16,13 @@ use G2RD\Connector\Commands\CommandExecutor;
 use G2RD\Connector\Install\InstallFromUrlCommand;
 use G2RD\Connector\Install\InstallRefused;
 use G2RD\Connector\Install\InstallRequest;
+use G2RD\Connector\Install\InstallSwitch;
 use G2RD\Connector\Install\PackageInstaller;
 use G2RD\Connector\Install\PackageVerifier;
 use G2RD\Connector\Rest\SnapshotController;
+use G2RD\Connector\Settings;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 /**
  * @requires extension zip
@@ -34,8 +38,10 @@ final class InstallFromUrlCommandTest extends InstallTestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->steps = [];
-		$this->tmp   = (string) tempnam( sys_get_temp_dir(), 'g2rd-cmd-test' );
+		// Interrupteur local allumé (case cochée) : chaque test qui l'éteint le dit.
+		$this->options[ Settings::OPTION_KEY ] = [ InstallSwitch::SETTING => true ];
+		$this->steps                           = [];
+		$this->tmp                             = (string) tempnam( sys_get_temp_dir(), 'g2rd-cmd-test' );
 		Functions\when( 'wp_tempnam' )->justReturn( $this->tmp );
 		Functions\when( 'wp_delete_file' )->alias(
 			static function ( string $file ): void {
@@ -165,11 +171,107 @@ final class InstallFromUrlCommandTest extends InstallTestCase {
 		self::assertSame( [], $this->steps );
 	}
 
+	public function test_case_decochee_refus_explicite_rien_telecharge(): void {
+		$this->options[ Settings::OPTION_KEY ] = [ InstallSwitch::SETTING => false ];
+		try {
+			$this->command()->run( 'install_plugin_url', $this->payload() );
+			self::fail( 'Refus attendu' );
+		} catch ( InstallRefused $e ) {
+			self::assertSame( InstallRefused::NOT_ALLOWED, $e->reason_code() );
+			self::assertSame( InstallRefused::switched_off( InstallSwitch::OFF_SETTING )->getMessage(), $e->getMessage() );
+		}
+		self::assertSame( [], $this->steps, 'revérifié dans run() même si le site « permet » l’installation' );
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_constante_d_arret_refus_et_capacite_absente(): void {
+		define( 'G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL', true );
+		Functions\when( 'get_filesystem_method' )->justReturn( 'ftpext' );
+		Functions\when( 'wp_is_file_mod_allowed' )->justReturn( true );
+
+		self::assertFalse( InstallFromUrlCommand::available( static fn (): bool => true ) );
+		self::assertNotContains( InstallFromUrlCommand::CAPABILITY, ( new SnapshotController() )->capabilities( static fn (): bool => false ) );
+		try {
+			$this->command()->run( 'install_theme_url', $this->payload() );
+			self::fail( 'Refus attendu' );
+		} catch ( InstallRefused $e ) {
+			self::assertSame( InstallRefused::NOT_ALLOWED, $e->reason_code() );
+			self::assertStringContainsString( 'G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL', $e->getMessage() );
+		}
+		self::assertSame( [], $this->steps );
+	}
+
+	/**
+	 * Une extension installée sert à tout le réseau : jamais depuis un site secondaire.
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_site_secondaire_d_un_reseau_refus_et_capacite_absente(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'is_main_site' )->justReturn( false );
+		Functions\when( 'get_filesystem_method' )->justReturn( 'ftpext' );
+		Functions\when( 'wp_is_file_mod_allowed' )->justReturn( true );
+
+		self::assertFalse( InstallFromUrlCommand::available( static fn (): bool => true ) );
+		self::assertNotContains( InstallFromUrlCommand::CAPABILITY, ( new SnapshotController() )->capabilities( static fn (): bool => false ) );
+		try {
+			$this->command()->run( 'install_plugin_url', $this->payload() );
+			self::fail( 'Refus attendu' );
+		} catch ( InstallRefused $e ) {
+			self::assertSame( InstallRefused::NOT_ALLOWED, $e->reason_code() );
+			self::assertSame( InstallRefused::switched_off( InstallSwitch::OFF_SECONDARY_SITE )->getMessage(), $e->getMessage() );
+		}
+		self::assertSame( [], $this->steps );
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_site_principal_d_un_reseau_capacite_annoncee_case_cochee(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'is_main_site' )->justReturn( true );
+
+		self::assertTrue( InstallFromUrlCommand::available( static fn (): bool => true ) );
+	}
+
+	/**
+	 * Un crochet d'activation qui appelle exit ne passe pas par le finally : un nettoyage est
+	 * aussi enregistré pour la fin du processus.
+	 */
+	public function test_nettoyage_du_fichier_temporaire_enregistre_pour_la_fin_du_processus(): void {
+		Functions\when( 'get_plugins' )->justReturn( [ 'premium.php' => [ 'Version' => '1.2.3' ] ] );
+		Functions\when( 'wp_clean_plugins_cache' )->justReturn( null );
+		$cleanup = null;
+		Functions\when( 'register_shutdown_function' )->alias(
+			static function ( callable $callback ) use ( &$cleanup ): void {
+				$cleanup = $callback;
+			}
+		);
+
+		$this->command()->run( 'install_plugin_url', $this->payload() );
+
+		self::assertIsCallable( $cleanup );
+		file_put_contents( $this->tmp, 'reste' );
+		$cleanup();
+		self::assertFileDoesNotExist( $this->tmp );
+		$cleanup();
+		$this->addToAssertionCount( 1 );
+	}
+
 	public function test_capacite_selon_le_site(): void {
 		self::assertTrue( InstallFromUrlCommand::available( static fn (): bool => true ) );
 		self::assertFalse( InstallFromUrlCommand::available( static fn (): bool => false ) );
 		// Doublure par défaut des tests (faux, comme DISALLOW_FILE_MODS) : non annoncée.
 		self::assertFalse( InstallFromUrlCommand::available() );
+	}
+
+	public function test_capacite_absente_case_decochee_meme_si_le_site_le_permet(): void {
+		$this->options[ Settings::OPTION_KEY ] = [ InstallSwitch::SETTING => false ];
+		Functions\when( 'get_filesystem_method' )->justReturn( 'ftpext' );
+		Functions\when( 'wp_is_file_mod_allowed' )->justReturn( true );
+
+		self::assertFalse( InstallFromUrlCommand::available( static fn (): bool => true ) );
+		self::assertNotContains( InstallFromUrlCommand::CAPABILITY, ( new SnapshotController() )->capabilities( static fn (): bool => false ) );
 	}
 
 	public function test_capacite_annoncee_dans_l_inventaire_quand_le_site_le_permet(): void {

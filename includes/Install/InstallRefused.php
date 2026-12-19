@@ -58,6 +58,22 @@ final class InstallRefused extends \RuntimeException {
 		parent::__construct( $message );
 	}
 
+	/**
+	 * Refus `install_not_allowed` de l'interrupteur local, avec la phrase de sa cause : celle des
+	 * droits de fichiers (DISALLOW_FILE_MODS, zip) serait fausse ici.
+	 *
+	 * @param string $cause Une cause InstallSwitch::OFF_*.
+	 */
+	public static function switched_off( string $cause ): self {
+		$refused          = new self( self::NOT_ALLOWED );
+		$refused->message = match ( $cause ) {
+			InstallSwitch::OFF_SECONDARY_SITE => __( 'Installation refusée : ce site fait partie d’un réseau multisite sans en être le site principal. Rien n’a été téléchargé. Cause probable : une extension ou un thème installé sert à tout le réseau, seul le site principal accepte donc l’installation par adresse. Action : lancer l’installation sur le site principal du réseau, après accord du super-administrateur.', 'g2rd-connector' ),
+			InstallSwitch::OFF_CONSTANT       => __( 'Installation refusée : l’installation d’extensions et de thèmes par adresse est bloquée sur ce site. Rien n’a été téléchargé. Cause probable : la constante G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL, posée dans wp-config.php par la personne qui gère l’hébergement. Action : lui demander de la retirer, ou installer l’extension depuis l’administration WordPress.', 'g2rd-connector' ),
+			default                           => __( 'Installation refusée : l’installation d’extensions et de thèmes par adresse est désactivée sur ce site. Rien n’a été téléchargé. Cause probable : case « Installation par adresse » décochée dans les réglages du connecteur G2RD (désactivée par défaut). Action : un administrateur du site la coche puis enregistre (sur un réseau multisite, le super-administrateur, depuis le site principal), ou installe l’extension depuis l’administration WordPress.', 'g2rd-connector' ),
+		};
+		return $refused;
+	}
+
 	public function reason_code(): string {
 		return $this->reason_code;
 	}

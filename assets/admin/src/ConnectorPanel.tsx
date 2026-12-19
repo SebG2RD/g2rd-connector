@@ -85,6 +85,7 @@ function settingsPayload( d: ConnectorBootData ) {
 		allow_direct_login: d.allowDirectLogin,
 		backup_enabled: d.backupEnabled,
 		force_ipv4_to_storage: d.forceIpv4ToStorage,
+		install_from_url_enabled: d.installFromUrlEnabled,
 		php_errors_enabled: d.phpErrorsEnabled,
 		signature_required: d.signatureRequired,
 	};
@@ -130,8 +131,25 @@ function backupDescription( d: ConnectorBootData ): string {
 }
 
 /**
+ * Phrase d'aide de la case « Installation par adresse », même règle que la page de secours :
+ * verrou (constante d'arrêt, site secondaire d'un réseau ; phrase du serveur), sinon ce que fait
+ * le réglage et comment l'arrêter, ou son état éteint.
+ *
+ * @param d État du panneau.
+ */
+function installFromUrlDescription( d: ConnectorBootData ): string {
+	if ( d.installFromUrlLock !== null ) {
+		return d.installFromUrlLock;
+	}
+	if ( d.installFromUrlEnabled ) {
+		return 'G2RD WP Manager peut installer sur ce site une extension ou un thème absent de wordpress.org, depuis l’adresse d’une archive ZIP (GitHub par défaut) et son empreinte SHA-256, par une commande signée. Sur un réseau multisite, seul le super-administrateur du réseau devrait l’activer : une extension installée sert à tout le réseau. Pour l’arrêter, coupez l’interrupteur puis enregistrez.';
+	}
+	return 'Désactivée : aucune extension ni aucun thème ne peut être installé sur ce site depuis une adresse. Sur un réseau multisite, seul le super-administrateur du réseau devrait l’activer.';
+}
+
+/**
  * Un réglage du panneau diffère-t-il de sa valeur enregistrée sur le serveur ?
- * Mêmes dix réglages que ceux qu'envoie « Enregistrer » (settingsPayload).
+ * Mêmes onze réglages que ceux qu'envoie « Enregistrer » (settingsPayload).
  *
  * @param current État du panneau.
  * @param stored  Derniers réglages connus du serveur.
@@ -829,6 +847,23 @@ export function ConnectorPanel( { data, onDataChange }: Props ): JSX.Element {
 							update( { forceIpv4ToStorage } )
 						}
 						disabled={ anyBusy || state.backup.lock !== null }
+					/>
+					<SettingRow
+						cx={ cx }
+						id="g2rd-connector-install-from-url"
+						icon="shield"
+						title="Installation par adresse"
+						description={ installFromUrlDescription( state ) }
+						checked={
+							state.installFromUrlEnabled &&
+							state.installFromUrlLock === null
+						}
+						onChange={ ( installFromUrlEnabled ) =>
+							update( { installFromUrlEnabled } )
+						}
+						disabled={
+							anyBusy || state.installFromUrlLock !== null
+						}
 					/>
 					<SettingRow
 						cx={ cx }

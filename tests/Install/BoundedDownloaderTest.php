@@ -18,7 +18,7 @@ final class BoundedDownloaderTest extends InstallTestCase {
 
 	private string $file = '';
 
-	/** @var list<array{url: string, args: array<string, mixed>}> */
+	/** @var list<array{url: string, args: array<string, mixed>, pin: string}> */
 	private array $calls = [];
 
 	protected function setUp(): void {
@@ -44,10 +44,11 @@ final class BoundedDownloaderTest extends InstallTestCase {
 		$policy = new SourcePolicy( SourcePolicy::DEFAULT_HOSTS, static fn ( string $host ): array => $dns[ $host ] ?? [ '140.82.121.3' ] );
 		return new BoundedDownloader(
 			$policy,
-			function ( string $url, array $args ) use ( &$responses ) {
+			function ( string $url, array $args, string $pin ) use ( &$responses ) {
 				$this->calls[] = [
 					'url'  => $url,
 					'args' => $args,
+					'pin'  => $pin,
 				];
 				$next = array_shift( $responses );
 				if ( $next instanceof \Closure ) {
@@ -93,6 +94,26 @@ final class BoundedDownloaderTest extends InstallTestCase {
 			return $e;
 		}
 		self::fail( 'Refus attendu : ' . $code );
+	}
+
+	/**
+	 * Pas de réassociation DNS : cURL se connecte à une adresse que SourcePolicy a validée
+	 * (CURLOPT_RESOLVE), recalculée à chaque saut ; IPv4 préférée (incident IPv6 du 25/09).
+	 */
+	public function test_adresse_validee_epinglee_a_chaque_saut(): void {
+		$this->downloader(
+			[
+				self::redirect( 'https://release-assets.githubusercontent.com/f?sig=x' ),
+				self::ok( 'ZIP' ),
+			],
+			[
+				'github.com'                           => [ '2606:50c0:8000::153', '140.82.121.3' ],
+				'release-assets.githubusercontent.com' => [ '2606:50c0:8002::154' ],
+			]
+		)->download( 'https://GitHub.com/a/p.zip', $this->file, 100 );
+
+		self::assertSame( 'github.com:443:140.82.121.3', $this->calls[0]['pin'] );
+		self::assertSame( 'release-assets.githubusercontent.com:443:[2606:50c0:8002::154]', $this->calls[1]['pin'] );
 	}
 
 	public function test_telechargement_nominal_avec_les_protections_de_wordpress(): void {

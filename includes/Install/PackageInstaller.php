@@ -6,7 +6,13 @@
  * (WP_Upgrader::download_package() rend tel quel un fichier local, et ne le supprime pas).
  *
  * Refus avant tout appel à WordPress si le dossier existe déjà : une installation n'est pas une
- * mise à jour.
+ * mise à jour. Le paquet local est supprimé dès que l'upgrader rend la main, avant l'activation :
+ * un crochet d'activation qui appelle exit ne le laisse pas derrière lui.
+ *
+ * Thème enfant dont le parent manque : Theme_Upgrader téléchargerait le parent depuis
+ * wordpress.org (check_parent_theme_filter), hors empreinte et hors liste d'hôtes. Ce crochet est
+ * retiré pendant l'installation ; le thème est installé sans parent, jamais activé
+ * (`theme_not_activated`).
  *
  * @package G2RD\Connector
  */
@@ -61,6 +67,9 @@ final class PackageInstaller {
 		}
 
 		$result = ( $this->upgrade )( $request->type, $zip );
+		if ( is_file( $zip ) ) {
+			wp_delete_file( $zip );
+		}
 		if ( is_wp_error( $result ) ) {
 			throw new InstallRefused( InstallRefused::FAILED, esc_html( FilteredError::of_wp_error( $result ) ) );
 		}
@@ -129,6 +138,20 @@ final class PackageInstaller {
 	}
 
 	/**
+	 * Crochet `upgrader_post_install` (priorité 9) qui retire check_parent_theme_filter (priorité
+	 * 10) : Theme_Upgrader::install() l'ajoute lui-même, un retrait avant l'appel serait sans effet.
+	 *
+	 * @param object $upgrader Theme_Upgrader en cours.
+	 * @return \Closure(mixed): mixed
+	 */
+	public static function without_parent_download( object $upgrader ): \Closure {
+		return static function ( $response ) use ( $upgrader ) {
+			remove_filter( 'upgrader_post_install', [ $upgrader, 'check_parent_theme_filter' ], 10 );
+			return $response;
+		};
+	}
+
+	/**
 	 * Installation par WordPress, fichiers d'administration chargés.
 	 *
 	 * @return mixed true, WP_Error, false ou null (Plugin_Upgrader::install(), Theme_Upgrader::install()).
@@ -140,15 +163,25 @@ final class PackageInstaller {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
 		$skin     = new Automatic_Upgrader_Skin();
-		$upgrader = InstallRequest::TYPE_THEME === $type ? new Theme_Upgrader( $skin ) : new Plugin_Upgrader( $skin );
-		// `clear_update_cache` à faux, comme partout dans le connecteur : vider le transient des mises
-		// à jour emporterait les entrées des updaters tiers que ce contexte ne sait pas reconstruire.
-		return $upgrader->install(
-			$zip,
-			[
-				'overwrite_package'  => false,
-				'clear_update_cache' => false,
-			]
-		);
+		$is_theme = InstallRequest::TYPE_THEME === $type;
+		$upgrader = $is_theme ? new Theme_Upgrader( $skin ) : new Plugin_Upgrader( $skin );
+		$no_parent = self::without_parent_download( $upgrader );
+		if ( $is_theme ) {
+			add_filter( 'upgrader_post_install', $no_parent, 9 );
+		}
+		try {
+			// `clear_update_cache` à faux, comme partout dans le connecteur : vider le transient des
+			// mises à jour emporterait les entrées des updaters tiers que ce contexte ne sait pas
+			// reconstruire.
+			return $upgrader->install(
+				$zip,
+				[
+					'overwrite_package'  => false,
+					'clear_update_cache' => false,
+				]
+			);
+		} finally {
+			remove_filter( 'upgrader_post_install', $no_parent, 9 );
+		}
 	}
 }

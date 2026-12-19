@@ -8,8 +8,8 @@
  * La plateforme valide l'adresse initiale contre sa propre liste mais ne la transmet pas : la
  * liste du connecteur fait foi. Une liste reçue (`trusted_hosts`) ne peut que la restreindre.
  *
- * Limite connue : la résolution faite ici n'est pas celle de cURL (réassociation DNS possible
- * entre les deux). La liste d'hôtes et `reject_unsafe_urls` de WordPress la réduisent.
+ * Les adresses validées sont rendues : BoundedDownloader y épingle cURL (CURLOPT_RESOLVE), pour
+ * qu'il ne résolve pas l'hôte une seconde fois (réassociation DNS).
  *
  * @package G2RD\Connector
  */
@@ -49,6 +49,26 @@ final class SourcePolicy {
 		[ '224.0.0.0', 4 ],
 	];
 
+	/**
+	 * Plages IPv6 refusées, décidées sur les octets (les plages de FILTER_FLAG_NO_RES_RANGE
+	 * changent entre PHP 8.1 et 8.4) : NAT64 (64:ff9b::/96, 64:ff9b:1::/48, vers une IPv4
+	 * peut-être interne), rebut (100::/64), Teredo (2001::/32) et 6to4 (2002::/16), qui portent
+	 * une IPv4, documentation (2001:db8::/32), unique locale (fc00::/7), lien local (fe80::/10),
+	 * site local (fec0::/10), multidiffusion (ff00::/8).
+	 */
+	private const BLOCKED_V6 = [
+		[ '64:ff9b::', 96 ],
+		[ '64:ff9b:1::', 48 ],
+		[ '100::', 64 ],
+		[ '2001::', 32 ],
+		[ '2001:db8::', 32 ],
+		[ '2002::', 16 ],
+		[ 'fc00::', 7 ],
+		[ 'fe80::', 10 ],
+		[ 'fec0::', 10 ],
+		[ 'ff00::', 8 ],
+	];
+
 	/** @var list<string> */
 	private array $hosts;
 
@@ -83,9 +103,10 @@ final class SourcePolicy {
 	}
 
 	/**
+	 * @return list<string> Adresses de l'hôte, toutes publiques (au moins une).
 	 * @throws InstallRefused SOURCE_NOT_ALLOWED (règle enfreinte), DOWNLOAD_FAILED (hôte introuvable).
 	 */
-	public function assert_allowed( string $url ): void {
+	public function assert_allowed( string $url ): array {
 		$parts = wp_parse_url( $url );
 		if ( ! is_array( $parts ) || ! isset( $parts['host'] ) || 'https' !== strtolower( (string) ( $parts['scheme'] ?? '' ) ) ) {
 			throw new InstallRefused( InstallRefused::SOURCE_NOT_ALLOWED );
@@ -112,6 +133,7 @@ final class SourcePolicy {
 				throw new InstallRefused( InstallRefused::SOURCE_NOT_ALLOWED, esc_html( $host ) );
 			}
 		}
+		return $addresses;
 	}
 
 	/** Adresse routable sur Internet : ni privée, ni réservée, ni locale, ni partagée. */
@@ -120,8 +142,7 @@ final class SourcePolicy {
 			return false;
 		}
 		if ( false !== filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
-			// NAT64 (64:ff9b::/96) : traduit vers une adresse IPv4, peut-être interne.
-			return ! str_starts_with( strtolower( (string) inet_ntop( (string) inet_pton( $ip ) ) ), '64:ff9b:' );
+			return self::is_public_v6( (string) inet_pton( $ip ) );
 		}
 		$long = (int) ip2long( $ip );
 		foreach ( self::EXTRA_BLOCKED_V4 as [ $network, $bits ] ) {
@@ -131,6 +152,37 @@ final class SourcePolicy {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * IPv6 (16 octets) hors des plages refusées ; une IPv4 incluse (::ffff:a.b.c.d mappée,
+	 * ::a.b.c.d compatible) est jugée comme IPv4, en plus.
+	 */
+	private static function is_public_v6( string $bytes ): bool {
+		foreach ( self::BLOCKED_V6 as [ $network, $bits ] ) {
+			if ( self::in_prefix( $bytes, (string) inet_pton( $network ), $bits ) ) {
+				return false;
+			}
+		}
+		$head = substr( $bytes, 0, 12 );
+		if ( str_repeat( "\0", 10 ) . "\xff\xff" === $head || str_repeat( "\0", 12 ) === $head ) {
+			return self::is_public_ip( (string) inet_ntop( substr( $bytes, 12 ) ) );
+		}
+		return true;
+	}
+
+	/** Les `$bits` premiers bits de deux adresses binaires de même famille sont-ils égaux ? */
+	private static function in_prefix( string $address, string $network, int $bits ): bool {
+		$bytes = intdiv( $bits, 8 );
+		if ( substr( $address, 0, $bytes ) !== substr( $network, 0, $bytes ) ) {
+			return false;
+		}
+		$rest = $bits % 8;
+		if ( 0 === $rest ) {
+			return true;
+		}
+		$mask = ( 0xff << ( 8 - $rest ) ) & 0xff;
+		return ( ord( $address[ $bytes ] ) & $mask ) === ( ord( $network[ $bytes ] ) & $mask );
 	}
 
 	/**

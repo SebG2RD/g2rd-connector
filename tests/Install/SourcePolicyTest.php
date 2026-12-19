@@ -95,6 +95,21 @@ final class SourcePolicyTest extends InstallTestCase {
 			'v6 unique locale'      => [ [ 'fd12:3456::1' ] ],
 			'v6 v4 mappée'          => [ [ '::ffff:127.0.0.1' ] ],
 			'v6 nat64'              => [ [ '64:ff9b::a00:1' ] ],
+			// Plages décidées sur les octets (inet_pton), pas par filter_var dont les plages
+			// IPv6 changent entre PHP 8.1 et 8.4.
+			'v6 nat64 local'        => [ [ '64:ff9b:1::a00:1' ] ],
+			'v6 6to4 publique'      => [ [ '2002:8c52:7903::1' ] ],
+			'v6 6to4 privée'        => [ [ '2002:a00:1::1' ] ],
+			'v6 site local'         => [ [ 'fec0::1' ] ],
+			'v6 rebut 100::/64'     => [ [ '100::1' ] ],
+			'v6 teredo'             => [ [ '2001:0:4136:e378:8000:63bf:3fff:fdd2' ] ],
+			'v6 documentation'      => [ [ '2001:db8::1' ] ],
+			'v6 multidiffusion'     => [ [ 'ff02::1' ] ],
+			'v6 v4 mappée privée'   => [ [ '::ffff:10.0.0.1' ] ],
+			'v6 v4 mappée métadonnées' => [ [ '::ffff:169.254.169.254' ] ],
+			'v6 v4 compatible privée' => [ [ '::10.0.0.1' ] ],
+			'v6 v4 compatible partagée' => [ [ '::100.64.0.7' ] ],
+			'v6 non spécifiée'      => [ [ '::' ] ],
 			'une publique une privée' => [ [ '140.82.121.3', '10.0.0.1' ] ],
 			'adresse illisible'     => [ [ 'pas-une-ip' ] ],
 		];
@@ -115,8 +130,21 @@ final class SourcePolicyTest extends InstallTestCase {
 	}
 
 	public function test_adresses_publiques_v4_et_v6_acceptees(): void {
-		self::policy( [ 'github.com' => [ '140.82.121.3', '2606:50c0:8000::153' ] ] )->assert_allowed( 'https://github.com/p.zip' );
-		$this->addToAssertionCount( 1 );
+		$addresses = self::policy( [ 'github.com' => [ '140.82.121.3', '2606:50c0:8000::153' ] ] )->assert_allowed( 'https://github.com/p.zip' );
+
+		self::assertSame( [ '140.82.121.3', '2606:50c0:8000::153' ], $addresses, 'adresses validées rendues pour l’épinglage' );
+	}
+
+	/**
+	 * IPv4 incluse dans une IPv6 (::ffff:a.b.c.d, ::a.b.c.d) : jugée comme l'IPv4 qu'elle porte,
+	 * en plus des contrôles IPv6 (jamais d'assouplissement).
+	 */
+	public function test_ipv4_incluse_jugee_comme_ipv4(): void {
+		self::assertFalse( SourcePolicy::is_public_ip( '::ffff:192.168.1.1' ) );
+		self::assertFalse( SourcePolicy::is_public_ip( '::192.168.1.1' ) );
+		self::assertFalse( SourcePolicy::is_public_ip( '::ffff:198.18.0.1' ), 'banc d’essai, hors filter_var en 8.1' );
+		self::assertTrue( SourcePolicy::is_public_ip( '2606:50c0:8000::153' ) );
+		self::assertTrue( SourcePolicy::is_public_ip( '2a01:4f8::1' ) );
 	}
 
 	public function test_message_ne_contient_ni_url_ni_chemin(): void {
