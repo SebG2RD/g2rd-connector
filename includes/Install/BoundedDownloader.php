@@ -1,0 +1,143 @@
+<?php
+/**
+ * Téléchargement borné de l'archive vers un fichier local : chaque adresse (initiale et
+ * redirections) passe par SourcePolicy avant d'être contactée, les redirections sont suivies à la
+ * main (WordPress les suivrait sans la liste d'hôtes), la taille gardée est bornée par le
+ * transport et la durée totale partagée entre les sauts.
+ *
+ * `limit_response_size` tronque sans erreur (cf. ReleaseNotes\HttpLimits) : il est posé à
+ * limite + 1, et un fichier de plus de `limite` octets révèle le dépassement. `decompress` est
+ * coupé : les octets écrits sont ceux envoyés, ceux dont la plateforme a l'empreinte.
+ *
+ * @package G2RD\Connector
+ */
+
+declare(strict_types=1);
+
+namespace G2RD\Connector\Install;
+
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- InstallRefused construit son message (phrases traduites fixes, détails échappés par l’appelant).
+
+use G2RD\Connector\Commands\FilteredError;
+
+final class BoundedDownloader {
+
+	/** Redirections suivies au plus (une release GitHub en fait une). */
+	public const MAX_REDIRECTS = 3;
+
+	/**
+	 * Durée totale du téléchargement, redirections comprises, en secondes. Sous les 120 s
+	 * d'attente de la plateforme (RemoteCommandClient::TIMEOUT_SECONDS), installation comprise.
+	 */
+	public const TIMEOUT_SECONDS = 90;
+
+	/** Délai minimal laissé à un saut ; en dessous, le délai est épuisé. */
+	private const MIN_SECONDS = 1.0;
+
+	private const REDIRECT_CODES = [ 301, 302, 303, 307, 308 ];
+
+	/** @var \Closure(string, array<string, mixed>): mixed */
+	private \Closure $http;
+
+	/** @var \Closure(): float */
+	private \Closure $clock;
+
+	/**
+	 * @param (\Closure(string, array<string, mixed>): mixed)|null $http  Requête GET (tests) ; wp_safe_remote_get() sinon.
+	 * @param (\Closure(): float)|null                            $clock Horloge en secondes (tests) ; monotone sinon.
+	 */
+	public function __construct( private readonly SourcePolicy $policy, ?\Closure $http = null, ?\Closure $clock = null ) {
+		$this->http  = $http ?? static fn ( string $url, array $args ) => wp_safe_remote_get( $url, $args );
+		$this->clock = $clock ?? static fn (): float => hrtime( true ) / 1e9;
+	}
+
+	/**
+	 * Télécharge `$url` dans `$destination` (écrasé).
+	 *
+	 * @return int Taille du fichier reçu, en octets (≤ $max_bytes).
+	 * @throws InstallRefused SOURCE_NOT_ALLOWED, DOWNLOAD_FAILED ou TOO_LARGE.
+	 */
+	public function download( string $url, string $destination, int $max_bytes ): int {
+		$deadline = ( $this->clock )() + self::TIMEOUT_SECONDS;
+
+		for ( $hop = 0; $hop <= self::MAX_REDIRECTS; $hop++ ) {
+			$this->policy->assert_allowed( $url );
+			$left = $deadline - ( $this->clock )();
+			if ( $left < self::MIN_SECONDS ) {
+				throw new InstallRefused( InstallRefused::DOWNLOAD_FAILED );
+			}
+
+			$response = ( $this->http )(
+				$url,
+				[
+					'timeout'             => $left,
+					'redirection'         => 0,
+					'reject_unsafe_urls'  => true,
+					'stream'              => true,
+					'filename'            => $destination,
+					'limit_response_size' => $max_bytes + 1,
+					'decompress'          => false,
+				]
+			);
+			if ( is_wp_error( $response ) ) {
+				// Texte de WordPress ou de cURL : il peut citer l'adresse, jeton compris ; filtré.
+				throw new InstallRefused( InstallRefused::DOWNLOAD_FAILED, esc_html( FilteredError::text( self::without_urls( $response->get_error_message() ) ) ) );
+			}
+
+			$status = (int) wp_remote_retrieve_response_code( $response );
+			if ( in_array( $status, self::REDIRECT_CODES, true ) ) {
+				$url = self::next_location( $url, self::header( $response, 'location' ) );
+				continue;
+			}
+			if ( 200 !== $status ) {
+				/* translators: %d: code de réponse HTTP. */
+				throw new InstallRefused( InstallRefused::DOWNLOAD_FAILED, sprintf( esc_html__( 'réponse HTTP %d', 'g2rd-connector' ), (int) $status ) );
+			}
+
+			$announced = self::header( $response, 'content-length' );
+			clearstatcache( true, $destination );
+			$size = is_file( $destination ) ? (int) filesize( $destination ) : 0;
+			if ( $size > $max_bytes || ( is_numeric( $announced ) && (int) $announced > $max_bytes ) ) {
+				throw new InstallRefused( InstallRefused::TOO_LARGE );
+			}
+			return $size;
+		}
+
+		throw new InstallRefused( InstallRefused::DOWNLOAD_FAILED, esc_html__( 'trop de redirections', 'g2rd-connector' ) );
+	}
+
+	/**
+	 * Adresse de la redirection, rendue absolue. Une adresse relative reste sur l'hôte courant ;
+	 * toute autre forme est laissée telle quelle : SourcePolicy la jugera au saut suivant.
+	 *
+	 * @throws InstallRefused DOWNLOAD_FAILED Redirection sans adresse.
+	 */
+	private static function next_location( string $current, string $location ): string {
+		$location = trim( $location );
+		if ( '' === $location ) {
+			throw new InstallRefused( InstallRefused::DOWNLOAD_FAILED );
+		}
+		if ( str_starts_with( $location, '/' ) && ! str_starts_with( $location, '//' ) ) {
+			return 'https://' . (string) wp_parse_url( $current, PHP_URL_HOST ) . $location;
+		}
+		return $location;
+	}
+
+	/**
+	 * Dernière valeur d'un en-tête (WordPress rend une liste quand il est répété).
+	 *
+	 * @param mixed $response Réponse de l'API HTTP de WordPress.
+	 */
+	private static function header( $response, string $name ): string {
+		$value = wp_remote_retrieve_header( $response, $name );
+		if ( is_array( $value ) ) {
+			$value = end( $value );
+		}
+		return is_string( $value ) ? $value : '';
+	}
+
+	/** Retire toute adresse http(s) d'un texte tiers : elle peut porter un jeton signé. */
+	private static function without_urls( string $text ): string {
+		return (string) preg_replace( '#https?://\S+#i', '[adresse]', $text );
+	}
+}

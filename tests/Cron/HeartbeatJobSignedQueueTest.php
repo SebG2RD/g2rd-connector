@@ -155,6 +155,15 @@ final class HeartbeatJobSignedQueueTest extends TestCase {
 				'target'           => '7.1.4',
 			],
 		];
+		foreach ( [ 'install_plugin_url', 'install_theme_url' ] as $install ) {
+			yield $install => [
+				$install,
+				[
+					'url'    => 'https://github.com/acme/premium/releases/download/v1/premium.zip',
+					'sha256' => str_repeat( 'a', 64 ),
+				],
+			];
+		}
 	}
 
 	public function test_le_fournisseur_couvre_toutes_les_commandes_signed_only(): void {

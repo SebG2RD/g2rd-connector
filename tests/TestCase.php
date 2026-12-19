@@ -65,6 +65,9 @@ abstract class TestCase extends PHPUnitTestCase {
 		// `wp_opcache_invalidate_file` d'une extension qui lève). Définie par Brain Monkey dans un
 		// seul essai, elle lèverait dans tous les suivants.
 		Functions\when( 'wp_opcache_invalidate_directory' )->justReturn( null );
+		// Même raison : lue par l'inventaire (capacité `install_from_url`). Faux par défaut, comme
+		// avec DISALLOW_FILE_MODS ; un essai la remplace.
+		Functions\when( 'wp_is_file_mod_allowed' )->justReturn( false );
 
 		// Aucune transaction tenue par « ce processus » au début du test, et aucun
 		// filet de shutdown armé : statiques (propres à chaque processus PHP), un test

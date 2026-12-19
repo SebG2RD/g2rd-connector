@@ -399,6 +399,24 @@ Limites connues : proxy de Hostinger devant api.wordpress.org (refus sans change
 les empreintes) ; les traductions et les thèmes ajoutés par une version majeure ne reviennent pas en
 arrière ; une option par blog en multisite.
 
+### Installation d'une extension ou d'un thème par URL + SHA-256
+
+Commandes signées `install_plugin_url` et `install_theme_url`
+(`{url, sha256, max_bytes?, slug?, activate?}`), admises en arrière-plan : téléchargent l'archive
+ZIP (https, port 443, hôte de la liste de confiance revalidé à chaque redirection, adresses
+résolues toutes publiques, 64 Mio et 90 s au plus) vers un fichier temporaire, comparent son
+SHA-256 avant toute ouverture, contrôlent l'archive (un seul dossier racine, ni `..` ni chemin
+absolu), puis l'installent avec `Plugin_Upgrader` / `Theme_Upgrader` sans écraser une extension
+présente ; activation seulement si `activate` vaut `true`. Le fichier temporaire est toujours
+supprimé. Refus à code stable (`install_invalid_request`, `install_not_allowed`,
+`install_source_not_allowed`, `install_download_failed`, `install_too_large`,
+`install_hash_mismatch`, `install_archive_invalid`, `install_already_installed`, `install_failed`).
+Liste de confiance par défaut : `github.com`, `raw.githubusercontent.com`,
+`objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `codeload.github.com`
+(filtre `g2rd_connector_install_source_hosts`). Capacité `install_from_url` si `ZipArchive` est
+présent et que le site permet les modifications de fichiers. Conception, contrat et menaces :
+[docs/install-from-url.md](docs/install-from-url.md).
+
 ### Signature des requêtes du manager
 
 En plus du Bearer, le manager signe chaque requête (HMAC-SHA256, clé dérivée du SiteToken,
@@ -420,8 +438,8 @@ Politique, réglable dans la page d'administration (« Exiger des commandes sign
 - `required` : toute requête non signée ou mal signée est refusée (401).
 
 Les commandes `rollback_plugin`, `delete_restore_point`, `set_signature_policy`, `set_php_errors_capture`,
-`backup_set_key`, `backup_start`, `backup_step`, `backup_abort`, `get_release_notes` et `rollback_core` exigent
-une signature valide quelle que soit la politique.
+`backup_set_key`, `backup_start`, `backup_step`, `backup_abort`, `get_release_notes`, `rollback_core`,
+`install_plugin_url` et `install_theme_url` exigent une signature valide quelle que soit la politique.
 
 #### Registre anti-rejeu
 
@@ -770,7 +788,8 @@ est celle de `/command` pour chaque commande.
 
 - Commandes admises : `update_plugin`, `update_theme`, `update_core`, `update_translations`,
   `rollback_plugin`, `rollback_core`, `optimize_database`, `delete_spam_comments`, `delete_post_revisions`,
-  `empty_trashed_posts`, `delete_expired_transients`, et la sonde `async_probe` (ci-dessous).
+  `empty_trashed_posts`, `delete_expired_transients`, `install_plugin_url`, `install_theme_url`, et la
+  sonde `async_probe` (ci-dessous).
 - Commandes instantanées, refusées ici : elles restent sur `/command` (`clear_cache`,
   `check_updates`, `delete_restore_point`, `set_signature_policy`, `set_php_errors_capture`,
   `get_release_notes`).

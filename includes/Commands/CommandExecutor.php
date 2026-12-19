@@ -24,6 +24,8 @@ use Core_Upgrader;
 use G2RD\Connector\Backup\Commands\BackupCommands;
 use G2RD\Connector\Backup\Commands\BackupRefused;
 use G2RD\Connector\Backup\Gate\UpdateGate;
+use G2RD\Connector\Install\InstallFromUrlCommand;
+use G2RD\Connector\Install\InstallRefused;
 use G2RD\Connector\PhpErrors\CaptureCommand;
 use G2RD\Connector\ReleaseNotes\ReleaseNotesCommand;
 use G2RD\Connector\ReleaseNotes\ReleaseNotesRefused;
@@ -63,6 +65,8 @@ final class CommandExecutor {
 		'backup_abort',
 		'get_release_notes',
 		'rollback_core',
+		'install_plugin_url',
+		'install_theme_url',
 	];
 
 	/**
@@ -76,6 +80,8 @@ final class CommandExecutor {
 	 * site. `get_release_notes` (1.18.0, ReleaseNotes\ReleaseNotesCommand) fait appeler par le
 	 * site le serveur d'un éditeur ou wordpress.org. `rollback_core` (1.18.0,
 	 * Rollback\Core\CoreRollbackCommand) réinstalle une version du cœur de WordPress.
+	 * `install_plugin_url` et `install_theme_url` (Install\InstallFromUrlCommand) font télécharger
+	 * et installer du code par le site.
 	 *
 	 * @var list<string>
 	 */
@@ -90,6 +96,8 @@ final class CommandExecutor {
 		'backup_abort',
 		'get_release_notes',
 		'rollback_core',
+		'install_plugin_url',
+		'install_theme_url',
 	];
 
 	/**
@@ -199,6 +207,7 @@ final class CommandExecutor {
 				'backup_set_key', 'backup_start', 'backup_step', 'backup_abort' => BackupCommands::run( $command, (array) ( $payload ?? [] ) ),
 				'get_release_notes'         => ( new ReleaseNotesCommand() )->run( (array) ( $payload ?? [] ) ),
 				'rollback_core'             => ( new CoreRollbackCommand( Services::make()->health ) )->run( (array) ( $payload ?? [] ) ),
+				'install_plugin_url', 'install_theme_url' => InstallFromUrlCommand::for_site()->run( $command, (array) ( $payload ?? [] ) ),
 			};
 			$outcome = [
 				'status' => 'done',
@@ -207,6 +216,8 @@ final class CommandExecutor {
 		} catch ( BackupRefused $e ) {
 			$outcome = $e->outcome();
 		} catch ( ReleaseNotesRefused $e ) {
+			$outcome = $e->outcome();
+		} catch ( InstallRefused $e ) {
 			$outcome = $e->outcome();
 		} catch ( \Throwable $e ) {
 			$outcome = [
@@ -632,8 +643,12 @@ final class CommandExecutor {
 	 *                une erreur, à cet essai ou à un essai précédent de ce processus) ou
 	 *                ACTIVATION_INVALID (refusée par WordPress avant tout chargement :
 	 *                fichier introuvable, en-tête illisible…).
+	 *
+	 * @param bool $silent Vrai (défaut) : sans crochets d'activation, pour une extension déjà
+	 *                     activée auparavant. Faux pour une première activation (installation par
+	 *                     URL, Install\PackageInstaller) : ses crochets créent tables et options.
 	 */
-	public static function attempt_activation( string $file, bool $network_wide ): string {
+	public static function attempt_activation( string $file, bool $network_wide, bool $silent = true ): string {
 		if ( ! function_exists( 'is_plugin_active' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
@@ -660,7 +675,7 @@ final class CommandExecutor {
 
 		$level = ob_get_level();
 		try {
-			$activated = activate_plugin( $file, '', $network_wide, true );
+			$activated = activate_plugin( $file, '', $network_wide, $silent );
 		} catch ( \Throwable $e ) {
 			// activate_plugin() ouvre un tampon de sortie avant d'inclure le fichier
 			// principal, et ne le referme pas quand l'inclusion lève une erreur : ce que
