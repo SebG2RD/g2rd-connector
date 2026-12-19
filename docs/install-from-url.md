@@ -124,7 +124,8 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
    transient des mises à jour. Activation seulement si demandée : extension par
    `CommandExecutor::attempt_activation()` en mode **non silencieux** (première activation :
    ses crochets créent tables et options ; bac à sable de WordPress, jamais d'activation
-   forcée), thème par `switch_theme()`.
+   forcée), thème par `switch_theme()` seulement s'il existe, sans erreur (parent présent) et
+   autorisé sur le site (multisite) ; sinon `theme_not_activated`.
 6. Le fichier temporaire est supprimé dans un `finally` : succès, refus ou exception.
 
 ## 5. Menaces et parades
@@ -132,7 +133,7 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
 | Menace | Parade |
 | --- | --- |
 | Commande forgée ou rejouée | `SIGNED_ONLY` : signature HMAC + nonce anti-rejeu exigés ; jeton Bearer |
-| Plateforme compromise qui vise un hôte quelconque | Liste d'hôtes propre au connecteur, revalidée à chaque saut |
+| Plateforme compromise qui vise un hôte quelconque | Liste d'hôtes propre au connecteur, revalidée à chaque saut. C'est une parade anti-SSRF, **pas une preuve de confiance** : n'importe quel dépôt GitHub y passe, et l'empreinte arrive par la même requête signée. La confiance dans le contenu repose sur la plateforme et sur la personne qui a saisi l'URL et l'empreinte |
 | SSRF vers le réseau interne ou les métadonnées du nuage | Pas d'IP littérale ni d'hôte local ; résolution DNS A + AAAA et refus de toute adresse non publique ; `reject_unsafe_urls` en second rideau ; port 443 seul |
 | Redirection vers une cible interdite | `redirection => 0` et suivi manuel avec revalidation complète |
 | Archive modifiée en route ou chez l'hébergeur | SHA-256 comparé en temps constant avant toute extraction |
@@ -145,6 +146,17 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
 | Sauvegarde en cours pendant l'installation | Le second filet des sauvegardes (`UpdateWatcher`, filtre `upgrader_pre_download`) voit aussi une installation |
 
 ### Risques restants (non traités)
+
+- **Thème enfant dont le parent manque** : `Theme_Upgrader::install()` télécharge alors le parent
+  depuis wordpress.org (`check_parent_theme_filter`), hors de l'empreinte SHA-256 et de la liste
+  d'hôtes du connecteur. Source wordpress.org, celle de toutes les mises à jour ; le connecteur ne
+  le bloque pas.
+- **Système de fichiers non direct** : la capacité est annoncée, mais sans identifiants FTP dans
+  `wp-config.php` l'upgrader échoue (`install_failed`), comme une mise à jour.
+- **Archives avec `__MACOSX/`** (créées par le Finder de macOS) : refusées (deux dossiers racine),
+  alors que WordPress les ignorerait.
+- **Activation non silencieuse** : un crochet d'activation qui appelle `exit` couperait la réponse
+  (installation faite, réponse perdue).
 
 - **Réassociation DNS** entre la résolution du connecteur et celle de cURL (IPv6 comprise) :
   réduite par la liste d'hôtes (il faudrait contrôler le DNS d'un hôte GitHub) et par

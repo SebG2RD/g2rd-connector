@@ -106,9 +106,14 @@ final class PackageInstaller {
 	 */
 	private function theme_result( InstallRequest $request, string $root ): array {
 		wp_clean_themes_cache( false );
+		$theme      = wp_get_theme( $root );
 		$activation = null;
 		if ( $request->activate ) {
-			switch_theme( $root );
+			// Jamais un thème cassé (parent manquant, style.css illisible) ni interdit sur ce site
+			// (multisite) : switch_theme() ne le vérifie pas, et le site afficherait une page vide.
+			if ( $theme->exists() && false === $theme->errors() && $theme->is_allowed() ) {
+				switch_theme( $root );
+			}
 			$activation = get_stylesheet() === $root ? self::THEME_ACTIVATED : self::THEME_NOT_ACTIVATED;
 		}
 
@@ -116,7 +121,7 @@ final class PackageInstaller {
 			'type'               => InstallRequest::TYPE_THEME,
 			'slug'               => $root,
 			'stylesheet'         => $root,
-			'version_after'      => (string) wp_get_theme( $root )->get( 'Version' ),
+			'version_after'      => (string) $theme->get( 'Version' ),
 			'activate_requested' => $request->activate,
 			'activated'          => self::THEME_ACTIVATED === $activation,
 			'activation'         => $activation,

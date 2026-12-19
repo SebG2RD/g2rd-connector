@@ -90,8 +90,10 @@ final class BoundedDownloader {
 				continue;
 			}
 			if ( 200 !== $status ) {
-				/* translators: %d: code de réponse HTTP. */
-				throw new InstallRefused( InstallRefused::DOWNLOAD_FAILED, sprintf( esc_html__( 'réponse HTTP %d', 'g2rd-connector' ), (int) $status ) );
+				// Jamais « HTTP 400 » dans le texte : la plateforme y lit « connecteur trop ancien »
+				// (RunSiteInstallRequestHandler::friendlyError()).
+				/* translators: %d: code de réponse HTTP du serveur source. */
+				throw new InstallRefused( InstallRefused::DOWNLOAD_FAILED, sprintf( esc_html__( 'code de réponse %d du serveur source', 'g2rd-connector' ), (int) $status ) );
 			}
 
 			$announced = self::header( $response, 'content-length' );

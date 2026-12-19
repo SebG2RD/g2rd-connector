@@ -210,6 +210,22 @@ final class BoundedDownloaderTest extends InstallTestCase {
 		self::assertStringContainsString( '404', $e->getMessage() );
 	}
 
+	public function test_reponse_400_jamais_ecrite_http_400(): void {
+		$e = $this->assert_refused(
+			InstallRefused::DOWNLOAD_FAILED,
+			fn () => $this->downloader(
+				[
+					[
+						'response' => [ 'code' => 400 ],
+						'headers'  => [],
+					],
+				]
+			)->download( 'https://github.com/a/p.zip', $this->file, 100 )
+		);
+		self::assertStringContainsString( '400', $e->getMessage() );
+		self::assertStringNotContainsString( 'HTTP 400', $e->getMessage() );
+	}
+
 	public function test_source_initiale_revalidee(): void {
 		$this->assert_refused( InstallRefused::SOURCE_NOT_ALLOWED, fn () => $this->downloader( [] )->download( 'http://github.com/a/p.zip', $this->file, 100 ) );
 		self::assertCount( 0, $this->calls );

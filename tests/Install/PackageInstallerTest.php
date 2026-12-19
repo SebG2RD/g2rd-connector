@@ -197,6 +197,42 @@ final class PackageInstallerTest extends InstallTestCase {
 		self::assertFalse( $result['activated'] );
 	}
 
+	/**
+	 * @return array<string, array{0: \Closure(\WP_Theme): void}>
+	 */
+	public static function themes_non_activables(): array {
+		return [
+			'parent manquant' => [
+				static function ( \WP_Theme $theme ): void {
+					$theme->errors = new \WP_Error( 'theme_no_parent', 'parent manquant' );
+				},
+			],
+			'non autorisé sur ce site' => [
+				static function ( \WP_Theme $theme ): void {
+					$theme->allowed = false;
+				},
+			],
+		];
+	}
+
+	/**
+	 * @dataProvider themes_non_activables
+	 * @param \Closure(\WP_Theme): void $alter
+	 */
+	public function test_theme_casse_ou_interdit_jamais_active( \Closure $alter ): void {
+		$theme = new \WP_Theme( 'premium', [ 'Version' => '3.1' ] );
+		$alter( $theme );
+		Functions\when( 'wp_get_theme' )->justReturn( $theme );
+		Functions\expect( 'switch_theme' )->never();
+		Functions\when( 'get_stylesheet' )->justReturn( 'twentytwentyfive' );
+
+		$result = $this->installer()->install( self::request( 'theme', true ), '/tmp/v.zip', 'premium' );
+
+		self::assertSame( '3.1', $result['version_after'] );
+		self::assertFalse( $result['activated'] );
+		self::assertSame( PackageInstaller::THEME_NOT_ACTIVATED, $result['activation'] );
+	}
+
 	public function test_theme_qui_ne_devient_pas_le_theme_actif(): void {
 		Functions\when( 'wp_get_theme' )->alias( static fn ( string $stylesheet ) => new \WP_Theme( $stylesheet, [ 'Version' => '3.1' ] ) );
 		Functions\when( 'switch_theme' )->justReturn( null );

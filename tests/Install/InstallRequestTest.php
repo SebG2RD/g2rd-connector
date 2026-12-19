@@ -121,6 +121,9 @@ final class InstallRequestTest extends InstallTestCase {
 		foreach ( InstallRefused::CODES as $code ) {
 			self::assertMatchesRegularExpression( '/^[a-z_]{1,64}$/D', $code, 'Code lisible par la plateforme' );
 			self::assertStringContainsString( 'Cause probable', ( new InstallRefused( $code ) )->getMessage() );
+			// La plateforme requalifie en « connecteur trop ancien » tout texte qui contient l'un des deux.
+			self::assertStringNotContainsString( 'HTTP 400', ( new InstallRefused( $code ) )->getMessage() );
+			self::assertStringNotContainsStringIgnoringCase( 'unknown', ( new InstallRefused( $code ) )->getMessage() );
 		}
 	}
 }

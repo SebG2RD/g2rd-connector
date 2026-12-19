@@ -204,6 +204,21 @@ if ( ! class_exists( 'WP_Theme' ) ) {
 		public function get_stylesheet_directory(): string {
 			return $this->dir;
 		}
+
+		/** @var WP_Error|false Erreur du thème (parent manquant…) : fixée par le test. */
+		public $errors = false;
+
+		/** Thème autorisé sur le site (multisite) : fixé par le test. */
+		public bool $allowed = true;
+
+		/** @return WP_Error|false */
+		public function errors() {
+			return $this->errors;
+		}
+
+		public function is_allowed(): bool {
+			return $this->allowed;
+		}
 	}
 }
 
