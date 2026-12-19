@@ -64,8 +64,8 @@ final class KeyDerivationTest extends TestCase {
 		self::assertSame( $vector['key_hex'], bin2hex( KeyDerivation::derive( $vector['site_token'], $vector['context'] ) ) );
 	}
 
-	public function test_le_fichier_couvre_les_quatre_jetons_dans_les_trois_contextes(): void {
-		self::assertCount( 12, self::vectors() );
+	public function test_le_fichier_couvre_les_quatre_jetons_dans_les_quatre_contextes(): void {
+		self::assertCount( 16, self::vectors() );
 		foreach ( KeyDerivation::CONTEXTS as $context ) {
 			self::assertSame(
 				[ 'test-site-token-0123456789abcdef', '', str_repeat( 'ab', 32 ), "jeton-\u{e9}-\u{2713}" ],
@@ -97,15 +97,28 @@ final class KeyDerivationTest extends TestCase {
 		self::assertSame( 'g2rd-login-v1', DirectLoginTicket::KEY_CONTEXT );
 	}
 
-	public function test_les_trois_contextes_donnent_trois_cles_differentes(): void {
-		self::assertSame( [ 'g2rd-sign-v1', 'g2rd-login-v1', 'g2rd-backup-v1' ], KeyDerivation::CONTEXTS );
+	public function test_les_quatre_contextes_donnent_quatre_cles_differentes(): void {
+		self::assertSame( [ 'g2rd-sign-v1', 'g2rd-login-v1', 'g2rd-backup-v1', 'g2rd-response-v1' ], KeyDerivation::CONTEXTS );
 
 		$keys = array_map(
 			static fn ( string $context ): string => KeyDerivation::derive( 'test-site-token-0123456789abcdef', $context ),
 			KeyDerivation::CONTEXTS
 		);
 
-		self::assertCount( 3, array_unique( $keys ) );
+		self::assertCount( 4, array_unique( $keys ) );
+	}
+
+	/**
+	 * Le fichier est la copie à l'octet de celui du manager (lot M2a). Comparé quand le dépôt
+	 * du manager est cloné à côté de celui-ci ; ignoré sinon (CI, copies de travail).
+	 */
+	public function test_le_fichier_est_celui_du_manager(): void {
+		$manager = dirname( __DIR__, 2 ) . '/../G2RD_manager_projet/backend/tests/fixtures/key-derivation-vectors.json';
+		if ( ! is_file( $manager ) ) {
+			self::markTestSkipped( 'Dépôt du manager absent à côté de celui-ci.' );
+		}
+
+		self::assertFileEquals( $manager, self::VECTORS );
 	}
 
 	public function test_un_contexte_inconnu_est_refuse(): void {

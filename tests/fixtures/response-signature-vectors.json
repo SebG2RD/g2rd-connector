@@ -1,0 +1,62 @@
+{
+  "description": "Vecteurs de signature des réponses du connecteur (v1-response, preuve d'adresse, conception du 03/12/2026, § 5 B), partagés entre g2rd-manager-projet et g2rd-connector (1.19, lot C1). Calculés par une implémentation INDÉPENDANTE (.NET HMACSHA256), pas par le code testé. Ne pas modifier sans mettre à jour les deux dépôts.",
+  "key_context": "g2rd-response-v1",
+  "key_formula": "clé = HMAC-SHA256(clé HMAC = jeton du site, message = \"g2rd-response-v1\"), 32 octets bruts (KeyDerivation)",
+  "canonical": "v1-response\\nMÉTHODE\\nroute REST\\ncode HTTP\\nX-G2RD-Timestamp de la requête\\nX-G2RD-Nonce de la requête\\nsha256 hexadécimal minuscule des octets du corps envoyés",
+  "signature_formula": "HMAC-SHA256(clé, chaîne canonique), 64 caractères hexadécimaux minuscules",
+  "header": "X-G2RD-Response-Signature: v1=<signature> ; un seul en-tête, posé seulement si la requête porte X-G2RD-Response-Proof: v1, un horodatage et un nonce, et un jeton accepté (Authorization ou X-G2RD-Token)",
+  "vectors": [
+    {
+      "name": "snapshot_minimal",
+      "site_token": "test-site-token-0123456789abcdef",
+      "method": "GET",
+      "route": "/g2rd/v1/snapshot",
+      "status": 200,
+      "timestamp": "1789000123",
+      "nonce": "ffeeddccbbaa99887766554433221100",
+      "body": "{\"wp_core\":{\"version_installed\":\"6.8.3\",\"version_latest\":\"6.8.3\",\"has_update\":false},\"plugins\":[],\"themes\":[]}",
+      "body_sha256": "453a70ca5216082bf549302d469831637326c6c81c41bb39b3ef539d2e9e7c66",
+      "signature": "6479d6ebab8134bd5be788365b8f82cac37bab754377f5b1aec5efead514a38e",
+      "header_value": "v1=6479d6ebab8134bd5be788365b8f82cac37bab754377f5b1aec5efead514a38e"
+    },
+    {
+      "name": "snapshot_utf8_autre_jeton",
+      "site_token": "autre-jeton-é-ü-42",
+      "method": "GET",
+      "route": "/g2rd/v1/snapshot",
+      "status": 200,
+      "timestamp": "1789000456",
+      "nonce": "0123456789abcdef0123456789abcdef",
+      "body": "{\"wp_core\":{\"version_installed\":\"6.9-RC1\"},\"site\":{\"name\":\"Café — été\"},\"plugins\":[],\"themes\":[]}",
+      "body_sha256": "c984ca5f97e7531fa578e2bff121e002d38d03fb460d6c9bbe12ea6f0e0cc016",
+      "signature": "edd5719553f2914dc5208299c37f24987fb83606851ebae9a08d648ddc4a74a2",
+      "header_value": "v1=edd5719553f2914dc5208299c37f24987fb83606851ebae9a08d648ddc4a74a2"
+    },
+    {
+      "name": "snapshot_echappements_wp_json_encode",
+      "site_token": "test-site-token-0123456789abcdef",
+      "method": "GET",
+      "route": "/g2rd/v1/snapshot",
+      "status": 200,
+      "timestamp": "1789000789",
+      "nonce": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+      "body": "{\"wp_core\":{\"version_installed\":\"6.8.3\"},\"site\":{\"url\":\"https:\\/\\/exemple.fr\\/\",\"name\":\"Caf\\u00e9\"},\"plugins\":[],\"themes\":[]}",
+      "body_sha256": "e6bdb474e10610f56a5781347d8b84ed586eb8763f17eded5a0324dbbd0a05f9",
+      "signature": "cdbc38b1b302ee3bca617cfc2896a7eb432f03182a45932d496232f62ca4d909",
+      "header_value": "v1=cdbc38b1b302ee3bca617cfc2896a7eb432f03182a45932d496232f62ca4d909"
+    },
+    {
+      "name": "corps_vide_jeton_vide",
+      "site_token": "",
+      "method": "GET",
+      "route": "/g2rd/v1/snapshot",
+      "status": 200,
+      "timestamp": "1789000000",
+      "nonce": "00000000000000000000000000000000",
+      "body": "",
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signature": "cddd51d75062a8f4d5d3621675abde603065f2e77531993c5e55f6787bcf2c65",
+      "header_value": "v1=cddd51d75062a8f4d5d3621675abde603065f2e77531993c5e55f6787bcf2c65"
+    }
+  ]
+}
