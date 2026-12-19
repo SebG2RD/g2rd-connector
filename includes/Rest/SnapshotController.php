@@ -34,6 +34,7 @@ use G2RD\Connector\Rollback\Core\CoreRollbackCommand;
 use G2RD\Connector\Rollback\PendingOutcomes;
 use G2RD\Connector\Rollback\RestorePointInventory;
 use G2RD\Connector\Rollback\Services;
+use G2RD\Connector\Rollback\UpdateTransactionSnapshot;
 use G2RD\Connector\Settings;
 use G2RD\Connector\Updates\PremiumUpdatesBridge;
 use G2RD\Connector\Updates\UpdateSource;
@@ -130,6 +131,10 @@ final class SnapshotController {
 			$data['php_errors'] = $php_errors;
 		}
 		$data['php_logging'] = $logging->describe();
+
+		// Mise à jour protégée ouverte sur ce site (1.19.0, cf. Rollback\UpdateTransactionSnapshot),
+		// ou null. Dernière clé : la plateforme s'en sert pour ne pas trancher trop tôt un constat.
+		$data['update_txn'] = UpdateTransactionSnapshot::describe( $now );
 
 		return new WP_REST_Response( $data, 200 );
 	}
@@ -498,6 +503,9 @@ final class SnapshotController {
 		if ( BackupSwitch::capability_available() ) {
 			$capabilities[] = BackupSwitch::CAPABILITY;
 		}
+		// 1.19.0 : l'inventaire décrit la mise à jour protégée ouverte (`update_txn`, null sans
+		// transaction). Toujours annoncée, en dernier : un site sans copies de sécurité n'en a jamais.
+		$capabilities[] = UpdateTransactionSnapshot::CAPABILITY;
 		return $capabilities;
 	}
 

@@ -22,7 +22,7 @@ final class SnapshotPhpErrorsTest extends SnapshotTestCase {
 	public function test_les_deux_blocs_suivent_environment(): void {
 		$keys = array_keys( $this->snapshot() );
 
-		self::assertSame( [ 'environment', 'php_errors', 'php_logging' ], array_slice( $keys, -3 ) );
+		self::assertSame( [ 'environment', 'php_errors', 'php_logging' ], array_slice( $keys, -4, 3 ), 'après environment, avant update_txn (1.19)' );
 	}
 
 	public function test_collecte_coupee_le_tampon_n_est_pas_lu(): void {
