@@ -20,8 +20,22 @@ connecteur : les commandes `install_plugin_url` et `install_theme_url`.
   vue (anti-rejeu) est exigée quelle que soit la politique du site, par la route comme par la
   file du battement de cœur. Une requête non signée est refusée avant toute exécution.
 - Elles sont aussi admises par la route en arrière-plan (`AsyncCommands::ADMITTED`), comme
-  `update_plugin` : ce sont des commandes longues. La plateforme d'aujourd'hui les envoie par
-  `/command` en synchrone.
+  `update_plugin` : ce sont des commandes longues. La plateforme les envoie désormais par les
+  commandes en arrière-plan (`command-runs` : acceptation en 202, exécution après la réponse,
+  compte rendu relu) ; `/command` en synchrone reste admis.
+- **Interrupteur local** (revue du 19/12/2026) : réglage `install_from_url_enabled`, **faux par
+  défaut**, case « Installation par adresse » des réglages du connecteur (panneau React et page
+  de secours), et constante d'arrêt `G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL` dans
+  `wp-config.php` (`Install\InstallSwitch`, sur le modèle de `Backup\BackupSwitch`). Lu par la
+  capacité (§ 2.5) **et de nouveau** au début de la commande : éteint, refus
+  `install_not_allowed` avant toute lecture de la charge utile, avec une phrase propre à la
+  cause (case décochée, constante, site secondaire). Constante posée ou site secondaire : la case
+  est grisée et décochée, la valeur enregistrée est gardée.
+- **Multisite** : une extension ou un thème installé sert à tout le réseau. Un **site
+  secondaire** n'annonce jamais la capacité et refuse la commande (`install_not_allowed`), case
+  cochée ou non. Sur le **site principal**, la case doit être cochée comme ailleurs ; seul le
+  **super-administrateur du réseau** devrait la cocher (dit sous la case ; non verrouillé : un
+  administrateur du site principal peut la cocher).
 - **Droits** (décision du 19/12/2026) : aucun utilisateur WordPress n'est connecté pendant une
   commande signée. Le droit d'installer est donc celui du **site**, `wp_is_file_mod_allowed()`
   (contexte `g2rd_install_from_url`, filtre `file_mod_allowed`) : il tient lieu des capacités
@@ -41,7 +55,9 @@ connecteur : les commandes `install_plugin_url` et `install_theme_url`.
   La porte ne **déclenche pas** de sauvegarde : elle fait céder une sauvegarde en cours, comme pour
   une mise à jour. Elle s'ouvre **avant le téléchargement** : le verrou est tenu pendant tout le
   téléchargement, et une copie en cours est interrompue même si l'installation est ensuite refusée
-  (mauvaise empreinte, archive invalide…).
+  (mauvaise empreinte, archive invalide… et aussi interrupteur local éteint : la porte passe
+  avant la commande, sur les deux routes). Limite acceptée : la plateforme n'envoie pas la
+  commande sans la capacité, qui n'est pas annoncée interrupteur éteint.
 
 ### 2.2 Charge utile (envoyée par `RemoteCommandClient::installPayload()`)
 
@@ -87,7 +103,7 @@ action », sans URL, jeton, chemin ni texte tiers non filtré.
 | `error_code` | Quand | Rien n'est installé |
 | --- | --- | --- |
 | `install_invalid_request` | charge utile mal formée (URL, empreinte, taille, slug) | oui |
-| `install_not_allowed` | modifications de fichiers interdites sur le site (`DISALLOW_FILE_MODS`), extension PHP `zip` absente | oui |
+| `install_not_allowed` | interrupteur local éteint (case décochée, constante `G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL`), site secondaire d'un réseau multisite, modifications de fichiers interdites sur le site (`DISALLOW_FILE_MODS`), extension PHP `zip` absente ; une phrase par cause | oui |
 | `install_source_not_allowed` | schéma, identifiants, port, IP littérale, hôte hors liste, hôte résolu vers une adresse non publique, redirection vers une telle cible | oui |
 | `install_download_failed` | erreur réseau, délai dépassé, réponse non 200, trop de redirections, hôte introuvable | oui |
 | `install_too_large` | taille annoncée ou reçue supérieure à la limite | oui |
@@ -102,9 +118,10 @@ action », sans URL, jeton, chemin ni texte tiers non filtré.
 
 ### 2.5 Capacité annoncée
 
-`install_from_url` dans `capabilities` de `/snapshot`, seulement si l'implémentation peut
-fonctionner sur ce site : `ZipArchive` disponible et modifications de fichiers permises
-(`wp_is_file_mod_allowed()`).
+`install_from_url` dans `capabilities` de `/snapshot`, seulement si l'installation est allumée
+sur ce site (interrupteur local du § 2.1 : case cochée, ni constante d'arrêt, ni site
+secondaire d'un réseau) et peut y fonctionner : `ZipArchive` disponible et modifications de
+fichiers permises (`wp_is_file_mod_allowed()`). Aucun autre champ n'est ajouté à l'inventaire.
 
 ## 3. Liste des hôtes de confiance
 
@@ -124,22 +141,33 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
 ## 4. Déroulé
 
 0. Porte des mises à jour (`UpdateGate`, § 2.1), avant tout le reste.
-1. `InstallRequest::from_payload()` valide la charge utile (refus `install_invalid_request`).
-2. `InstallFromUrlCommand` vérifie que le site permet l'installation (`install_not_allowed`).
-3. `BoundedDownloader` télécharge vers un fichier temporaire créé par `wp_tempnam()` (dossier
+1. Interrupteur local (`InstallSwitch`, § 2.1) : éteint, refus `install_not_allowed`.
+2. `InstallRequest::from_payload()` valide la charge utile (refus `install_invalid_request`).
+3. `InstallFromUrlCommand` vérifie que le site permet l'installation (`install_not_allowed`).
+4. `BoundedDownloader` télécharge vers un fichier temporaire créé par `wp_tempnam()` (dossier
    temporaire de WordPress) :
    - avant chaque requête, `SourcePolicy` valide l'URL et résout l'hôte (A et AAAA) : toute
-     adresse non publique (privée, boucle locale, lien local dont 169.254.169.254, réservée,
-     partagée 100.64/10) fait refuser ;
+     adresse non publique fait refuser. IPv4 : privée, boucle locale, lien local dont
+     169.254.169.254, réservée, partagée 100.64/10, bancs d'essai, multidiffusion. IPv6, plages
+     décidées sur les octets (identiques en PHP 8.1 et 8.4) : boucle, non spécifiée, unique locale
+     `fc00::/7`, lien local `fe80::/10`, site local `fec0::/10`, multidiffusion `ff00::/8`,
+     rebut `100::/64`, documentation `2001:db8::/32`, NAT64 `64:ff9b::/96` et `64:ff9b:1::/48`,
+     Teredo `2001::/32` et 6to4 `2002::/16` refusés en bloc (ils portent une IPv4) ; une IPv4
+     incluse (`::ffff:a.b.c.d`, `::a.b.c.d`) est en plus jugée comme IPv4 ;
+   - la connexion est **épinglée** sur une adresse validée (`CURLOPT_RESOLVE` « hôte:443:adresse »
+     posé par le crochet `http_api_curl`, le temps de la requête) : cURL ne résout pas l'hôte une
+     seconde fois. IPv4 préférée (incident IPv6 du 25/09), IPv6 entre crochets sinon ; une seule
+     adresse, forme comprise par les anciennes versions de cURL ;
    - `wp_safe_remote_get()` avec `reject_unsafe_urls`, `redirection => 0`, `stream`,
      `decompress => false`, `limit_response_size = limite + 1` ; délai total de 90 s partagé
-     entre les sauts (la plateforme attend 120 s en synchrone, installation comprise) ;
+     entre les sauts (borne utile aussi pour un envoi par `/command` en synchrone, où la
+     plateforme attend 120 s, installation comprise) ;
    - redirection (301, 302, 303, 307, 308) suivie à la main, 3 au plus, cible revalidée par les
      mêmes règles ;
    - `Content-Length` supérieur à la limite, ou fichier de plus de `limite` octets : refus.
      WordPress tronque à `limit_response_size` sans erreur : c'est l'octet de plus qui révèle
      le dépassement.
-4. `PackageVerifier` compare le SHA-256 du fichier (`hash_equals`) **avant toute
+5. `PackageVerifier` compare le SHA-256 du fichier (`hash_equals`) **avant toute
    ouverture de l'archive**, puis contrôle l'archive : entrées confinées dans un seul dossier
    racine, ni chemin absolu, ni `..`, ni octet nul, 20 000 entrées et 512 Mio décompressés au
    plus, dossier racine conforme au `slug` demandé. Les entrées dont le nom brut commence par
@@ -148,15 +176,22 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
    autres contrôles et comptent dans les limites. Un `.DS_Store` **dans** le dossier racine
    passe ; à la racine de l'archive il est refusé, car WordPress ne l'ignore pas : il verrait
    deux entrées et n'installerait pas le dossier.
-5. `PackageInstaller` refuse si le dossier racine existe déjà, puis installe avec
+6. `PackageInstaller` refuse si le dossier racine existe déjà, puis installe avec
    `Plugin_Upgrader::install()` / `Theme_Upgrader::install()` sur le **fichier local
    vérifié** (jamais l'URL distante), skin silencieuse, sans écrasement, sans vider le
-   transient des mises à jour. Activation seulement si demandée : extension par
+   transient des mises à jour. Pour un thème, `check_parent_theme_filter` (ajouté par
+   `Theme_Upgrader::install()` lui-même) est retiré pendant l'installation par un crochet
+   `upgrader_post_install` de priorité 9 : un parent manquant n'est **jamais téléchargé**. Le
+   paquet local est supprimé dès que l'upgrader rend la main, **avant l'activation**.
+   Activation seulement si demandée : extension par
    `CommandExecutor::attempt_activation()` en mode **non silencieux** (première activation :
    ses crochets créent tables et options ; bac à sable de WordPress, jamais d'activation
    forcée), thème par `switch_theme()` seulement s'il existe, sans erreur (parent présent) et
-   autorisé sur le site (multisite) ; sinon `theme_not_activated`.
-6. Le fichier temporaire est supprimé dans un `finally` : succès, refus ou exception.
+   autorisé sur le site (multisite) ; sinon `theme_not_activated` (cas d'un thème enfant dont le
+   parent manque : installé, jamais activé ; installer d'abord le parent).
+7. Le fichier temporaire est supprimé dans un `finally` (succès, refus ou exception), et une
+   fonction de fin de processus (`register_shutdown_function`) le supprime aussi si un crochet
+   d'activation appelle `exit` ou provoque une erreur fatale.
 
 ## 5. Menaces et parades
 
@@ -164,7 +199,9 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
 | --- | --- |
 | Commande forgée ou rejouée | `SIGNED_ONLY` : signature HMAC + nonce anti-rejeu exigés ; jeton Bearer |
 | Plateforme compromise qui vise un hôte quelconque | Liste d'hôtes propre au connecteur, revalidée à chaque saut. C'est une parade anti-SSRF, **pas une preuve de confiance** : n'importe quel dépôt GitHub y passe, et l'empreinte arrive par la même requête signée. La confiance dans le contenu repose sur la plateforme et sur la personne qui a saisi l'URL et l'empreinte |
-| SSRF vers le réseau interne ou les métadonnées du nuage | Pas d'IP littérale ni d'hôte local ; résolution DNS A + AAAA et refus de toute adresse non publique ; `reject_unsafe_urls` en second rideau ; port 443 seul |
+| SSRF vers le réseau interne ou les métadonnées du nuage | Pas d'IP littérale ni d'hôte local ; résolution DNS A + AAAA et refus de toute adresse non publique (plages IPv6 sur les octets, IPv4 incluse jugée comme IPv4) ; connexion épinglée sur l'adresse validée (`CURLOPT_RESOLVE`) ; `reject_unsafe_urls` en second rideau ; port 443 seul |
+| Fonction allumée sans l'accord du site | Interrupteur local faux par défaut, constante d'arrêt, jamais sur un site secondaire ; revérifié par la commande (§ 2.1) |
+| Parent d'un thème enfant téléchargé hors empreinte | `check_parent_theme_filter` retiré pendant l'installation |
 | Redirection vers une cible interdite | `redirection => 0` et suivi manuel avec revalidation complète |
 | Archive modifiée en route ou chez l'hébergeur | SHA-256 comparé en temps constant avant toute extraction |
 | Remplissage du disque, téléchargement sans fin | Limite stricte (64 Mio au plus), troncature par le transport, délai total 90 s |
@@ -172,16 +209,16 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
 | Bombe de décompression | 20 000 entrées et 512 Mio décompressés au plus (tailles déclarées par l'archive) |
 | Écrasement d'une extension existante | Refus `install_already_installed`, et `overwrite_package => false` |
 | Fuite de secrets (URL signée, jeton) | Ni l'URL ni ses paramètres dans les messages ni les journaux ; texte tiers filtré par `FilteredError` |
-| Fichier temporaire oublié | Suppression dans un `finally` |
+| Fichier temporaire oublié | Suppression dès la sortie de l'upgrader (avant l'activation), dans un `finally`, et en fin de processus (`register_shutdown_function`) |
 | Sauvegarde en cours pendant l'installation | Porte des mises à jour (`UpdateGate::COMMANDS`, § 2.1) : la copie en cours cède, une tranche en cours fait refuser `backup_slice_running` ; second filet `UpdateWatcher` (filtre `upgrader_pre_download`) |
 | Activation qui casse la réponse | Activation seulement si demandée, dans le bac à sable de WordPress ; risque accepté, voir « Risques restants » |
 
 ### Risques restants (non traités)
 
-- **Thème enfant dont le parent manque** : `Theme_Upgrader::install()` télécharge alors le parent
-  depuis wordpress.org (`check_parent_theme_filter`), hors de l'empreinte SHA-256 et de la liste
-  d'hôtes du connecteur. Source wordpress.org, celle de toutes les mises à jour ; le connecteur ne
-  le bloque pas.
+- **Thème enfant dont le parent manque** (corrigé le 19/12/2026) : le parent n'est plus
+  téléchargé, le thème enfant est installé mais jamais activé (`theme_not_activated`). Les essais
+  unitaires couvrent le retrait du crochet, pas un vrai `Theme_Upgrader` : à vérifier lors de
+  l'essai réel.
 - **Système de fichiers non direct** : la capacité est annoncée, mais sans identifiants FTP dans
   `wp-config.php` l'upgrader échoue (`install_failed`), comme une mise à jour.
 - **Activation non silencieuse** (gardée, décision du 19/12/2026) : à la première activation,
@@ -191,17 +228,21 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
   du crochet : `activate_plugin()` enregistre l'extension comme active **après**
   `activate_{extension}` (sortie là : extension inactive) et **avant** `activated_plugin` (sortie
   là : extension active). Le prochain inventaire fait foi ; un nouvel essai tomberait sur
-  `install_already_installed`. La façon dont la plateforme rapporte une réponse coupée n'est pas
-  vérifiée ici.
+  `install_already_installed`. Par la route en arrière-plan, l'exécution est suivie par son
+  témoin de vie et le ramassage des exécutions mortes ; la façon dont la plateforme rapporte ce
+  cas n'est pas vérifiée ici. Le fichier temporaire, lui, est déjà supprimé (§ 4, étapes 6 et 7).
 
-- **Réassociation DNS** entre la résolution du connecteur et celle de cURL (IPv6 comprise) :
-  réduite par la liste d'hôtes (il faudrait contrôler le DNS d'un hôte GitHub) et par
-  `reject_unsafe_urls`, pas éliminée (pas d'épinglage d'adresse).
+- **Réassociation DNS** : éliminée avec le transport cURL de WordPress (adresse épinglée,
+  `CURLOPT_RESOLVE`). Sans cURL (transport de repli `fsockopen`), le crochet `http_api_curl` ne
+  se déclenche pas : la réassociation reste possible, réduite par la liste d'hôtes (il faudrait
+  contrôler le DNS d'un hôte GitHub) et par `reject_unsafe_urls`. Un filtre tiers sur
+  `http_api_curl` qui remplacerait `CURLOPT_RESOLVE` le défait aussi.
 - **Filtres tiers** sur `http_request_args`, `http_request_host_is_external` ou
   `pre_http_request` qui assoupliraient les protections de WordPress : le contrôle DNS du
   connecteur reste, pas `reject_unsafe_urls`.
 - **Tailles déclarées** d'une archive mensongère : WordPress décompresse quand même ; la
   limite de 64 Mio compressés borne le risque.
-- **Rejeu par le CDN** d'une requête de plus de ~60 s : la signature à usage unique fait
-  refuser le doublon (`signature_replayed`), mais la plateforme attend jusqu'à 120 s en
-  synchrone.
+- **Rejeu par le CDN** d'une requête de plus de ~60 s : par les commandes en arrière-plan, la
+  réponse (202) part avant l'exécution, et un renvoi du même numéro est reconnu (« déjà reçue »).
+  Par `/command` en synchrone, la signature à usage unique fait refuser le doublon
+  (`signature_replayed`) alors que la plateforme attend jusqu'à 120 s.
