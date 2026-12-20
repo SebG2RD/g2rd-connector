@@ -34,8 +34,9 @@ connecteur : les commandes `install_plugin_url` et `install_theme_url`.
 - **Multisite** : une extension ou un thème installé sert à tout le réseau. Un **site
   secondaire** n'annonce jamais la capacité et refuse la commande (`install_not_allowed`), case
   cochée ou non. Sur le **site principal**, la case doit être cochée comme ailleurs ; seul le
-  **super-administrateur du réseau** devrait la cocher (dit sous la case ; non verrouillé : un
-  administrateur du site principal peut la cocher).
+  **super-administrateur du réseau** peut la régler (comme les sauvegardes, `BackupSwitch::network_lock()`) : pour un
+  autre utilisateur, la case est grisée avec une explication, et la valeur n'est enregistrée ni par la page
+  PHP ni par l'API REST (la valeur déjà enregistrée reste appliquée).
 - **Droits** (décision du 19/12/2026) : aucun utilisateur WordPress n'est connecté pendant une
   commande signée. Le droit d'installer est donc celui du **site**, `wp_is_file_mod_allowed()`
   (contexte `g2rd_install_from_url`, filtre `file_mod_allowed`) : il tient lieu des capacités
@@ -203,7 +204,7 @@ Un site peut ajuster la liste par le filtre `g2rd_connector_install_source_hosts
 | --- | --- |
 | Commande forgée ou rejouée | `SIGNED_ONLY` : signature HMAC + nonce anti-rejeu exigés ; jeton Bearer |
 | Plateforme compromise qui vise un hôte quelconque | Liste d'hôtes propre au connecteur, revalidée à chaque saut. C'est une parade anti-SSRF, **pas une preuve de confiance** : n'importe quel dépôt GitHub y passe, et l'empreinte arrive par la même requête signée. La confiance dans le contenu repose sur la plateforme et sur la personne qui a saisi l'URL et l'empreinte |
-| SSRF vers le réseau interne ou les métadonnées du nuage | Pas d'IP littérale ni d'hôte local ; résolution DNS A + AAAA et refus de toute adresse non publique (plages IPv6 sur les octets, IPv4 incluse jugée comme IPv4) ; connexion épinglée sur l'adresse validée (`CURLOPT_RESOLVE`) ; `reject_unsafe_urls` en second rideau ; port 443 seul |
+| SSRF vers le réseau interne ou les métadonnées du nuage | Pas d'IP littérale ni d'hôte local ; aucun antislash, espace ni caractère de contrôle dans l'URL (analyse identique à celle de cURL) ; résolution DNS A + AAAA et refus de toute adresse non publique (plages IPv6 sur les octets, IPv4 incluse jugée comme IPv4) ; connexion épinglée sur l'adresse validée (`CURLOPT_RESOLVE`) ; `reject_unsafe_urls` en second rideau ; port 443 seul |
 | Fonction allumée sans l'accord du site | Interrupteur local faux par défaut, constante d'arrêt, jamais sur un site secondaire ; revérifié par la commande (§ 2.1) |
 | Parent d'un thème enfant téléchargé hors empreinte | `check_parent_theme_filter` retiré pendant l'installation |
 | Redirection vers une cible interdite | `redirection => 0` et suivi manuel avec revalidation complète |

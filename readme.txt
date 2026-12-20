@@ -115,6 +115,7 @@ Backups are prepared in wp-content/g2rd-backups, inside a folder whose name is d
   signed `install_plugin_url` / `install_theme_url` commands (off by default: the local switch must be turned on on the site),
   a signed `/snapshot` answer on request (`response_signature` capability) and a description of the protected update in progress
   (`update_txn` block, no-cache headers).
+* **Security: on a multisite network, only a super administrator can turn on installation by address**, from the connector settings page or the REST API (the box is greyed out with an explanation for anyone else; the saved value stays applied). A download address that contains a backslash, a space or a control character is now refused.
 
 = 1.18.1 =
 
