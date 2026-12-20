@@ -444,7 +444,7 @@ final class Page {
 						<td>
 							<label>
 								<input type="checkbox" aria-describedby="<?php echo esc_attr( $install_help_id ); ?>" name="g2rd_install_from_url_enabled" value="1"
-									<?php checked( null === $install_lock && true === ( $settings[ InstallSwitch::SETTING ] ?? false ) ); ?> <?php disabled( null !== $install_lock ); ?>>
+									<?php checked( null === InstallSwitch::off_reason() ); ?> <?php disabled( null !== $install_lock ); ?>>
 								<?php echo esc_html__( 'Autoriser l’installation d’extensions et de thèmes par adresse', 'g2rd-connector' ); ?>
 							</label>
 							<?php if ( null !== $install_lock ) : ?>

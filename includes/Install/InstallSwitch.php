@@ -51,6 +51,15 @@ final class InstallSwitch {
 	}
 
 	/**
+	 * Réseau multisite et utilisateur qui n'est pas super-administrateur : il ne règle pas la case
+	 * (même règle que Backup\BackupSwitch::network_lock()). Sans effet sur l'extinction : la valeur
+	 * enregistrée par un super-administrateur reste appliquée.
+	 */
+	private static function needs_super_admin(): bool {
+		return function_exists( 'is_multisite' ) && true === is_multisite() && ! ( function_exists( 'is_super_admin' ) && true === is_super_admin() );
+	}
+
+	/**
 	 * Phrase qui remplace l'aide de la case quand elle ne peut pas être changée ici (quoi, cause,
 	 * action) ; null si elle est réglable.
 	 */
@@ -58,7 +67,7 @@ final class InstallSwitch {
 		return match ( self::off_reason() ) {
 			self::OFF_SECONDARY_SITE => __( 'Sur un réseau multisite, l’installation par adresse ne s’accepte que sur le site principal : une extension ou un thème installé sert à tout le réseau, ce réglage n’a donc pas d’effet sur ce site. Action : demandez au super-administrateur du réseau de la régler depuis le site principal.', 'g2rd-connector' ),
 			self::OFF_CONSTANT       => __( 'Aucune installation par adresse n’est acceptée sur ce site ; réglage bloqué. Cause probable : la constante G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL, posée par la personne qui gère l’hébergement. Action : la retirer de wp-config.php ; l’installation reprendra si elle était activée.', 'g2rd-connector' ),
-			default                  => null,
+			default                  => self::needs_super_admin() ? __( 'Sur un réseau multisite, seul un super-administrateur peut régler l’installation par adresse : une extension ou un thème installé sert à tout le réseau. Action : demandez au super-administrateur du réseau de la régler depuis le site principal.', 'g2rd-connector' ) : null,
 		};
 	}
 

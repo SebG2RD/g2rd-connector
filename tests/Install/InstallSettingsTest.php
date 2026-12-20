@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace G2RD\Connector\Tests\Install;
 
 use Brain\Monkey\Functions;
+use G2RD\Connector\Install\InstallSwitch;
 use G2RD\Connector\Rest\AdminController;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -44,6 +45,31 @@ final class InstallSettingsTest extends InstallTestCase {
 		$settings = ( new AdminController() )->collect_settings( $this->request() );
 
 		self::assertArrayNotHasKey( 'install_from_url_enabled', $settings );
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_multisite_non_super_admin_jamais_enregistree(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'is_main_site' )->justReturn( true );
+		Functions\when( 'is_super_admin' )->justReturn( false );
+
+		$settings = ( new AdminController() )->collect_settings( $this->request() );
+
+		self::assertArrayNotHasKey( 'install_from_url_enabled', $settings );
+		self::assertStringContainsString( 'super-administrateur', (string) InstallSwitch::lock_message() );
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_multisite_super_admin_enregistree(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'is_main_site' )->justReturn( true );
+		Functions\when( 'is_super_admin' )->justReturn( true );
+
+		$settings = ( new AdminController() )->collect_settings( $this->request() );
+
+		self::assertTrue( $settings['install_from_url_enabled'] );
 	}
 
 	private function request(): WP_REST_Request {
