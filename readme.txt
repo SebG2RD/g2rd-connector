@@ -4,7 +4,7 @@ Tags: management, monitoring, multisite, dashboard, agency
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.18.1
+Stable tag: 1.19.0-rc.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -108,6 +108,13 @@ Backups are prepared in wp-content/g2rd-backups, inside a folder whose name is d
 2. Theme-integrated "Manager G2RD" tab in the G2RD theme console (requires `g2rd-theme` >= 1.19 as the theme or its parent theme).
 
 == Changelog ==
+
+= 1.19.0-rc.1 =
+
+* **Pre-release (pilot).** Three additions, all dormant until the manager asks for them:
+  signed `install_plugin_url` / `install_theme_url` commands (off by default: the local switch must be turned on on the site),
+  a signed `/snapshot` answer on request (`response_signature` capability) and a description of the protected update in progress
+  (`update_txn` block, no-cache headers).
 
 = 1.18.1 =
 
