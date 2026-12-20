@@ -29,6 +29,7 @@ final class SourcePolicy {
 	 */
 	public const DEFAULT_HOSTS = [
 		'github.com',
+		// phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- liste blanche d'hôtes pour télécharger un ZIP sur commande signée (SHA-256 vérifié) ; aucun script, CSS ou image n'est chargé.
 		'raw.githubusercontent.com',
 		'objects.githubusercontent.com',
 		'release-assets.githubusercontent.com',
