@@ -35,6 +35,7 @@ use G2RD\Connector\Rollback\Core\CoreRollbackCommand;
 use G2RD\Connector\Rollback\PendingOutcomes;
 use G2RD\Connector\Rollback\RestorePointInventory;
 use G2RD\Connector\Rollback\Services;
+use G2RD\Connector\Rollback\UpdateTransactionSnapshot;
 use G2RD\Connector\Settings;
 use G2RD\Connector\Updates\PremiumUpdatesBridge;
 use G2RD\Connector\Updates\UpdateSource;
@@ -69,6 +70,11 @@ final class SnapshotController {
 	}
 
 	public function handle(): WP_REST_Response {
+		// Jamais d'inventaire figé par un cache (CDN de l'hébergeur compris) : la plateforme y lit
+		// les versions et la mise à jour protégée ouverte pour trancher un constat. En plus du
+		// filtre anti-cache de l'espace g2rd/v1 (Plugin::prevent_rest_cache()).
+		nocache_headers();
+
 		Settings::update( [ 'last_heartbeat_at' => gmdate( 'c' ) ] );
 
 		require_once ABSPATH . 'wp-admin/includes/update.php';
@@ -133,6 +139,10 @@ final class SnapshotController {
 			$data['php_errors'] = $php_errors;
 		}
 		$data['php_logging'] = $logging->describe();
+
+		// Mise à jour protégée ouverte sur ce site (1.19.0, cf. Rollback\UpdateTransactionSnapshot),
+		// ou null. Dernière clé : la plateforme s'en sert pour ne pas trancher trop tôt un constat.
+		$data['update_txn'] = UpdateTransactionSnapshot::describe( $now );
 
 		return new WP_REST_Response( $data, 200 );
 	}
@@ -506,6 +516,9 @@ final class SnapshotController {
 		}
 		// 1.19 : réponse de /snapshot signée sur demande (preuve d'adresse), toujours.
 		$capabilities[] = SnapshotResponseProof::CAPABILITY;
+		// 1.19.0 : l'inventaire décrit la mise à jour protégée ouverte (`update_txn`, null sans
+		// transaction). Toujours annoncée, en dernier : un site sans copies de sécurité n'en a jamais.
+		$capabilities[] = UpdateTransactionSnapshot::CAPABILITY;
 		return $capabilities;
 	}
 

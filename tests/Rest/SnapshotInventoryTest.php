@@ -194,6 +194,8 @@ final class SnapshotInventoryTest extends SnapshotTestCase {
 				'error_log_readable' => self::shape( ( new LoggingProbe() )->describe()['error_log_readable'] ?? null ),
 				'error_log_bytes'    => self::shape( ( new LoggingProbe() )->describe()['error_log_bytes'] ?? null ),
 			],
+			// 1.19.0 : mise à jour protégée ouverte, null sans transaction (cf. SnapshotUpdateTxnTest).
+			'update_txn'        => 'null',
 		];
 	}
 }

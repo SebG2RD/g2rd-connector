@@ -24,7 +24,7 @@ final class SnapshotCapabilitiesTest extends TestCase {
 		// liste ne dépend plus que de ce qui est toujours vrai.
 		Functions\when( 'get_filesystem_method' )->justReturn( 'ftpext' );
 
-		self::assertSame( [ 'signed_commands', 'direct_login', 'php_errors', 'release_notes', 'response_signature' ], ( new SnapshotController() )->capabilities() );
+		self::assertSame( [ 'signed_commands', 'direct_login', 'php_errors', 'release_notes', 'response_signature', 'update_txn' ], ( new SnapshotController() )->capabilities() );
 	}
 
 	/**
@@ -37,7 +37,7 @@ final class SnapshotCapabilitiesTest extends TestCase {
 		$litespeed = static fn ( string $name ): bool => 'litespeed_finish_request' === $name;
 
 		self::assertSame(
-			[ 'signed_commands', 'direct_login', 'php_errors', 'release_notes', 'async_commands', 'response_signature' ],
+			[ 'signed_commands', 'direct_login', 'php_errors', 'release_notes', 'async_commands', 'response_signature', 'update_txn' ],
 			( new SnapshotController() )->capabilities( $litespeed )
 		);
 	}

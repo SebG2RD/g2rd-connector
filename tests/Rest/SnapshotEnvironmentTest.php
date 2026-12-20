@@ -38,7 +38,7 @@ final class SnapshotEnvironmentTest extends SnapshotTestCase {
 
 		$snapshot = $this->snapshot();
 
-		self::assertSame( [ 'pending_outcomes', 'backup', 'environment' ], array_slice( array_keys( $snapshot ), -5, 3 ), 'après pending_outcomes et le bloc backup (phase 4, juste avant environment), avant les blocs de la 1.16' );
+		self::assertSame( [ 'pending_outcomes', 'backup', 'environment' ], array_slice( array_keys( $snapshot ), -6, 3 ), 'après pending_outcomes et le bloc backup (phase 4, juste avant environment), avant les blocs de la 1.16 et update_txn (1.19)' );
 		$environment = $snapshot['environment'];
 		self::assertSame(
 			[ 'version', 'php_sapi', 'extensions', 'sodium_library_version', 'exec_available', 'memory_limit_bytes', 'max_execution_seconds', 'disk', 'sizes' ],
@@ -122,7 +122,7 @@ final class SnapshotEnvironmentTest extends SnapshotTestCase {
 			],
 			$snapshot['server']
 		);
-		self::assertSame( [ 'signed_commands', 'direct_login', 'php_errors', 'release_notes', 'response_signature' ], $snapshot['capabilities'], 'capacités nouvelles : php_errors (1.16), release_notes (1.18), response_signature (1.19)' );
+		self::assertSame( [ 'signed_commands', 'direct_login', 'php_errors', 'release_notes', 'response_signature', 'update_txn' ], $snapshot['capabilities'], 'capacités nouvelles : php_errors (1.16), release_notes (1.18), response_signature (1.19), update_txn (1.19)' );
 
 		$collected_at = $snapshot['db_health']['collected_at'];
 		self::assertSame(
