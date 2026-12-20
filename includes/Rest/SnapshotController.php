@@ -112,6 +112,8 @@ final class SnapshotController {
 			// Rollback des plugins : ce que le site sait faire, les points qu'il
 			// détient, et ce qui s'est passé hors d'une réponse à la plateforme.
 			'capabilities'      => $this->capabilities(),
+			// Preuve d'adresse (1.19) : réponses à signer dont les en-têtes étaient déjà partis.
+			'response_proof'    => SnapshotResponseProof::block(),
 			'restore_points'    => RestorePointInventory::describe(),
 			'pending_outcomes'  => PendingOutcomes::all(),
 			// Sauvegardes chiffrées (phase 4) : interrupteur, clés publiques, état, dernière issue ;
@@ -502,6 +504,8 @@ final class SnapshotController {
 		if ( InstallFromUrlCommand::available() ) {
 			$capabilities[] = InstallFromUrlCommand::CAPABILITY;
 		}
+		// 1.19 : réponse de /snapshot signée sur demande (preuve d'adresse), toujours.
+		$capabilities[] = SnapshotResponseProof::CAPABILITY;
 		return $capabilities;
 	}
 

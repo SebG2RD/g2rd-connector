@@ -18,6 +18,7 @@ use G2RD\Connector\Plugin;
 use G2RD\Connector\Rest\CommandController;
 use G2RD\Connector\Rest\CommandRunsController;
 use G2RD\Connector\Rest\SnapshotController;
+use G2RD\Connector\Rest\SnapshotResponseProof;
 use G2RD\Connector\Settings;
 use G2RD\Connector\Tests\TestCase;
 use G2RD\Connector\Updates\WporgAnswers;
@@ -425,7 +426,8 @@ final class PhaseTest extends TestCase {
 
 	/**
 	 * Commandes à distance coupées : ni `/command`, ni les deux routes, ni leurs filtres
-	 * (les routes existent dans les mêmes conditions que `/command`). L'inventaire reste.
+	 * (les routes existent dans les mêmes conditions que `/command`). L'inventaire reste, avec
+	 * sa réponse signée.
 	 */
 	public function test_commandes_distantes_coupees_rien_n_est_branche(): void {
 		Functions\when( 'is_admin' )->justReturn( false );
@@ -441,8 +443,10 @@ final class PhaseTest extends TestCase {
 		self::assertFalse( has_action( 'rest_api_init', CommandRunsController::class . '->register()' ) );
 		self::assertFalse( has_action( 'rest_api_init', CommandController::class . '->register()' ) );
 		self::assertFalse( has_filter( 'rest_pre_dispatch', [ CommandRunsController::class, 'guard_body_size' ] ) );
-		self::assertFalse( has_filter( 'rest_pre_serve_request' ) );
+		self::assertFalse( has_filter( 'rest_pre_serve_request', AfterResponseRunner::class . '->maybe_serve()' ) );
 		self::assertSame( 10, has_action( 'rest_api_init', SnapshotController::class . '->register()' ) );
+		// Réponse signée de /snapshot (preuve d'adresse, 1.19) : branchée avec l'inventaire, pas avec les commandes.
+		self::assertSame( 1001, has_filter( 'rest_pre_serve_request', SnapshotResponseProof::class . '->maybe_serve()' ) );
 	}
 
 	/** Site pas encore enrôlé : rien n'est écrit, donc rien n'est écouté (guideline 7). */

@@ -14,7 +14,8 @@ use G2RD\Connector\Tests\TestCase;
  * `async_commands` lui dit que les commandes longues peuvent s'exécuter en arrière-plan ;
  * `php_errors` (1.16) : le site sait relever ses erreurs PHP, même collecte coupée ;
  * `release_notes` (1.18.0) : le site sait lire les notes de version d'une mise à jour
- * (commande get_release_notes), annoncée toujours.
+ * (commande get_release_notes), annoncée toujours ; `response_signature` (1.19) : le site
+ * signe la réponse de /snapshot quand le manager le demande (preuve d'adresse), toujours.
  */
 final class SnapshotCapabilitiesTest extends TestCase {
 
@@ -23,7 +24,7 @@ final class SnapshotCapabilitiesTest extends TestCase {
 		// liste ne dépend plus que de ce qui est toujours vrai.
 		Functions\when( 'get_filesystem_method' )->justReturn( 'ftpext' );
 
-		self::assertSame( [ 'signed_commands', 'direct_login', 'php_errors', 'release_notes' ], ( new SnapshotController() )->capabilities() );
+		self::assertSame( [ 'signed_commands', 'direct_login', 'php_errors', 'release_notes', 'response_signature' ], ( new SnapshotController() )->capabilities() );
 	}
 
 	/**
@@ -36,7 +37,7 @@ final class SnapshotCapabilitiesTest extends TestCase {
 		$litespeed = static fn ( string $name ): bool => 'litespeed_finish_request' === $name;
 
 		self::assertSame(
-			[ 'signed_commands', 'direct_login', 'php_errors', 'release_notes', 'async_commands' ],
+			[ 'signed_commands', 'direct_login', 'php_errors', 'release_notes', 'async_commands', 'response_signature' ],
 			( new SnapshotController() )->capabilities( $litespeed )
 		);
 	}

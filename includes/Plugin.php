@@ -30,6 +30,7 @@ use G2RD\Connector\Rest\CommandController;
 use G2RD\Connector\Rest\CommandRunsController;
 use G2RD\Connector\Rest\HealthController;
 use G2RD\Connector\Rest\SnapshotController;
+use G2RD\Connector\Rest\SnapshotResponseProof;
 use G2RD\Connector\Rollback\AutoUpdateGuard;
 use G2RD\Connector\Rollback\HealthEndpoint;
 use G2RD\Connector\Updater\GitHubUpdater;
@@ -196,6 +197,11 @@ final class Plugin {
 
 		// Endpoints REST sécurisés Bearer SiteToken (consommés par le manager).
 		add_action( 'rest_api_init', [ new SnapshotController(), 'register' ] );
+		// Réponse de /snapshot signée quand le manager le demande (preuve d'adresse, 1.19).
+		// Hors du bloc des commandes à distance : /snapshot est toujours servie. Après le
+		// coureur des commandes (1000), pour la même raison : les filtres qui posent des
+		// en-têtes passent avant. Ailleurs, rend `$served` sans rien lire.
+		add_filter( 'rest_pre_serve_request', [ new SnapshotResponseProof(), 'maybe_serve' ], 1001, 4 );
 		if ( Settings::get( 'remote_commands_enabled' ) ) {
 			add_action( 'rest_api_init', [ new CommandController(), 'register' ] );
 

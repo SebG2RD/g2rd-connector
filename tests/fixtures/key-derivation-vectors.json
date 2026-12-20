@@ -73,6 +73,30 @@
       "site_token": "jeton-é-✓",
       "context": "g2rd-backup-v1",
       "key_hex": "ef6e662437f37f2b2d9ca26bf7ad73d6881062334ed17ba66c2ea0404465ded4"
+    },
+    {
+      "name": "jeton_des_vecteurs_de_signature_response",
+      "site_token": "test-site-token-0123456789abcdef",
+      "context": "g2rd-response-v1",
+      "key_hex": "c3c45c20004a7cd7865327b245794165f972bd17019211ec02d91b2b2e3581fa"
+    },
+    {
+      "name": "jeton_vide_response",
+      "site_token": "",
+      "context": "g2rd-response-v1",
+      "key_hex": "41bf2fe77832bb8537e042c3221dfc09d63088e734b7b0ab6adb8d9be6a76d2d"
+    },
+    {
+      "name": "jeton_ab_x32_response",
+      "site_token": "abababababababababababababababababababababababababababababababab",
+      "context": "g2rd-response-v1",
+      "key_hex": "b1e595bc7d41545a7a44f456980ca65e6bbe368cecb819d51de32977da6f4e57"
+    },
+    {
+      "name": "jeton_utf8_response",
+      "site_token": "jeton-é-✓",
+      "context": "g2rd-response-v1",
+      "key_hex": "64c5952c9f75d2e20f8b163f4d78889466fbc274f27b4de5bbb51364930435bb"
     }
   ]
 }
