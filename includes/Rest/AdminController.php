@@ -27,6 +27,7 @@ namespace G2RD\Connector\Rest;
 use G2RD\Connector\Backup\BackupSwitch;
 use G2RD\Connector\BootData;
 use G2RD\Connector\Cron\HeartbeatJob;
+use G2RD\Connector\Install\InstallSwitch;
 use G2RD\Connector\Outbound\ManagerClient;
 use G2RD\Connector\Settings;
 use WP_Error;
@@ -77,6 +78,12 @@ final class AdminController {
 			],
 			// IPv4 forcée vers l'hôte de stockage des sauvegardes : décochée par défaut.
 			'force_ipv4_to_storage'   => [
+				'required' => false,
+				'type'     => 'boolean',
+			],
+			// Installation par URL : décochée par défaut ; ignorée quand elle est verrouillée
+			// (constante d'arrêt, site secondaire d'un réseau ; cf. collect_settings()).
+			'install_from_url_enabled' => [
 				'required' => false,
 				'type'     => 'boolean',
 			],
@@ -217,7 +224,7 @@ final class AdminController {
 	public function collect_settings( WP_REST_Request $request ): array {
 		$settings = [ 'manager_url' => (string) $request->get_param( 'manager_url' ) ];
 
-		foreach ( [ 'heartbeat_enabled', 'events_enabled', 'remote_commands_enabled', 'force_ipv4_to_manager', 'allow_direct_login', 'php_errors_enabled', 'backup_enabled', 'force_ipv4_to_storage' ] as $flag ) {
+		foreach ( [ 'heartbeat_enabled', 'events_enabled', 'remote_commands_enabled', 'force_ipv4_to_manager', 'allow_direct_login', 'php_errors_enabled', 'backup_enabled', 'force_ipv4_to_storage', 'install_from_url_enabled' ] as $flag ) {
 			$value = $request->get_param( $flag );
 			if ( null !== $value ) {
 				$settings[ $flag ] = (bool) $value;
@@ -225,7 +232,7 @@ final class AdminController {
 		}
 		// Sauvegardes : une sauvegarde couvre tout le réseau, seul un super-administrateur, depuis le
 		// site principal, les règle (BackupSwitch::network_lock()) ; sinon la valeur enregistrée reste.
-		$settings = BackupSwitch::without_locked_settings( $settings );
+		$settings = InstallSwitch::without_locked_setting( BackupSwitch::without_locked_settings( $settings ) );
 		// Relevé décoché : la lecture du journal suit (cf. Settings::sanitize()).
 		if ( false === ( $settings['php_errors_enabled'] ?? null ) ) {
 			$settings['php_errors_log_tail'] = false;

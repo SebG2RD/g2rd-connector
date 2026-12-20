@@ -4,7 +4,7 @@ Tags: management, monitoring, multisite, dashboard, agency
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.18.1
+Stable tag: 1.19.0-rc.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,6 +49,8 @@ This plugin relies on the **G2RD WP Manager** service operated by G2RD Agence We
 * Since 1.18, the `/snapshot` answer also says, for every plugin and theme, where its updates come from: `wporg` (wordpress.org), `vendor` (its vendor's own update server) or nothing when WordPress does not know. It is read from WordPress' last update check, without any extra request.
 * Since 1.18, when the manager asks for the release notes of a plugin or theme (signed `get_release_notes` command, only if remote commands are enabled), the site makes the request WordPress makes for its "View version details" link. For a plugin or theme from wordpress.org, WordPress asks api.wordpress.org and sends the slug, the WordPress version, the site language and the site address (in its User-Agent header); on some hosts, such as Hostinger, the request goes through the host's proxy. Otherwise, the vendor's own update code asks its server and sends what it usually sends, often the site address and the license key. A plugin or theme that does not come from wordpress.org is never looked up there. Requests made during the command stop after 15 seconds in total, redirects included (at most 3 per request; non-public addresses as WordPress defines them (private, loopback, link-local…) and ports other than 80, 443 and 8080 are refused), and each answer is limited to 8 MB. The site then sends to the manager the changelog section (at most 256 KB), the announced version and the homepage address (https only, without its query string). The command's own code writes nothing; WordPress, the connector's update module (its cached GitHub release information, when the notes asked for are the connector's own) and the vendor's update code may refresh their own caches, as they do when an administrator opens that link.
 * Since 1.18, the result of a protected WordPress update or of a WordPress rollback, sent to the manager with the command result: versions before and after, health check results, database version numbers (`db_version`) before and after, rollback deadline, language of the reinstalled package and, when a rollback was not possible, its reason.
+* Since 1.19, the `/snapshot` answer also contains a `response_proof` block: the number of answers the site could not sign since the previous `/snapshot` call because their headers had already been sent. When the manager asks for it, the answer carries an `X-G2RD-Response-Signature` header (HMAC-SHA256 computed with a key derived from the site token, over the request's timestamp and nonce and the answer body); the token itself is never sent.
+* Since 1.19, the `/snapshot` answer also describes the protected plugin update in progress on the site, if any: plugin file, current step, seconds since its last step and since it started, whether it is still running and whether a recovery already ran. A protected WordPress update in progress is described the same way, with an empty plugin file. Its internal identifier, its recovery token and its context (previous version, activation state) are never sent. The `/snapshot` answer is sent with WordPress' no-cache headers, so that a cache or CDN does not serve an outdated inventory.
 
 **Nothing is sent before enrollment.** Enrollment is a manual one-shot action that requires an invitation token obtained from your manager admin.
 
@@ -106,6 +108,14 @@ Backups are prepared in wp-content/g2rd-backups, inside a folder whose name is d
 2. Theme-integrated "Manager G2RD" tab in the G2RD theme console (requires `g2rd-theme` >= 1.19 as the theme or its parent theme).
 
 == Changelog ==
+
+= 1.19.0-rc.1 =
+
+* **Pre-release (pilot).** Three additions, all dormant until the manager asks for them:
+  signed `install_plugin_url` / `install_theme_url` commands (off by default: the local switch must be turned on on the site),
+  a signed `/snapshot` answer on request (`response_signature` capability) and a description of the protected update in progress
+  (`update_txn` block, no-cache headers).
+* **Security: on a multisite network, only a super administrator can turn on installation by address**, from the connector settings page or the REST API (the box is greyed out with an explanation for anyone else; the saved value stays applied). A download address that contains a backslash, a space or a control character is now refused.
 
 = 1.18.1 =
 

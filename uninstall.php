@@ -53,6 +53,7 @@ if ( is_multisite() ) {
 		delete_option( 'g2rd_php_errors' );
 		delete_option( 'g2rd_php_errors_log_cursor' );
 		delete_option( 'g2rd_connector_opcache_files' );
+		delete_option( 'g2rd_connector_response_proof' );
 		restore_current_blog();
 	}
 }
@@ -71,6 +72,9 @@ delete_site_option( 'g2rd_connector_environment' );
 
 // Registre des nonces de signature + compteur d'échecs (cf. Security\SignatureState).
 delete_option( 'g2rd_connector_signature_state' );
+
+// Compteur des réponses /snapshot non signées faute d'en-têtes (cf. Rest\SnapshotResponseProof).
+delete_option( 'g2rd_connector_response_proof' );
 
 // Trace des restaurations wordpress.org non vérifiées (cf. Rollback\UnverifiedDownloads).
 delete_option( 'g2rd_connector_unverified_downloads' );

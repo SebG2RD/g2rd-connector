@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace G2RD\Connector\Tests\Backup\Gate;
 
 use G2RD\Connector\Backup\State\BackupState;
+use G2RD\Connector\Commands\CommandExecutor;
 use G2RD\Connector\Cron\HeartbeatJob;
 use G2RD\Connector\Rest\CommandController;
 use G2RD\Connector\Tests\Backup\BackupTestCase;
@@ -35,6 +36,30 @@ final class CommandRouteGateTest extends BackupTestCase {
 		self::assertGreaterThanOrEqual( 1, $corps['retry_after'] );
 		self::assertLessThanOrEqual( 60, $corps['retry_after'] );
 		self::assertStringContainsString( ' Action : ', $corps['error'] );
+	}
+
+	public function test_l_executeur_fait_passer_l_installation_par_la_porte_avant_tout(): void {
+		$this->settings( [ 'backup_enabled' => true ] );
+		$this->put_state(
+			[
+				'phase' => BackupState::FILES,
+				'slice' => [
+					'started_at' => time(),
+					'budget'     => 20,
+				],
+			]
+		);
+		$this->wpdb->held_elsewhere[ $this->lock_name() ] = true;
+
+		foreach ( [ 'install_plugin_url', 'install_theme_url' ] as $commande ) {
+			// Charge vide : sans la porte, le refus serait install_invalid_request.
+			$issue = CommandExecutor::run( $commande, [] );
+
+			self::assertIsArray( $issue );
+			self::assertSame( 'failed', $issue['status'] );
+			self::assertSame( 'backup_slice_running', $issue['error_code'] ?? null, $commande );
+			self::assertIsInt( $issue['retry_after'] ?? null );
+		}
 	}
 
 	public function test_command_un_echec_ordinaire_garde_exactement_sa_forme(): void {

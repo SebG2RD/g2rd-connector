@@ -314,6 +314,16 @@ final class UpdateTransaction {
 	}
 
 	/**
+	 * La transaction en base, relue sans le cache d'options (cf. fresh()), telle quelle, ou null :
+	 * pour la DÉCRIRE à la plateforme (cf. UpdateTransactionSnapshot), jamais pour la modifier.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public static function peek(): ?array {
+		return self::fresh();
+	}
+
+	/**
 	 * Même transaction et même reprise : même identité, même jeton de reprise (aucun
 	 * pour une transaction qui n'est pas réservée). Une reprise qui a dépassé 10 min a
 	 * pu être réservée de nouveau par une autre (même identité, autre jeton) : sa

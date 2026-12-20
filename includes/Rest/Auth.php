@@ -58,6 +58,17 @@ final class Auth {
 	private static ?\WeakMap $checked = null;
 
 	/**
+	 * Jeton accepté par require_site_token(), par objet requête : seule porte de la
+	 * signature des réponses de GET /snapshot (Rest\SnapshotResponseProof), quel que
+	 * soit l'en-tête qui portait le jeton. Absent pour une requête refusée, y compris
+	 * en 401 sous la politique `required` (où last_signature_check() est pourtant
+	 * renseigné).
+	 *
+	 * @var \WeakMap<WP_REST_Request, string>|null
+	 */
+	private static ?\WeakMap $accepted = null;
+
+	/**
 	 * Le jeton présenté par le manager, quel que soit l'en-tête qui le porte.
 	 *
 	 * `Authorization` reste la voie normale. `X-G2RD-Token` est un REPLI, parce que
@@ -97,6 +108,8 @@ final class Auth {
 	 */
 	public static function require_site_token( WP_REST_Request $request ): bool|WP_Error {
 		self::$last_signature_check = null;
+		self::$accepted           ??= new \WeakMap();
+		unset( self::$accepted[ $request ] );
 
 		$token = self::presented_token( $request );
 		if ( null === $token ) {
@@ -122,6 +135,7 @@ final class Auth {
 		self::$last_signature_check = $check;
 
 		if ( RequestSignature::STATUS_OK === $check['status'] || ! self::signature_is_mandatory( $request ) ) {
+			self::$accepted[ $request ] = $token;
 			return true;
 		}
 
@@ -229,6 +243,15 @@ final class Auth {
 			&& RequestSignature::CODE_REPLAYED === ( $check['code'] ?? null )
 			&& 'POST' === (string) $request->get_method()
 			&& '/' . G2RD_CONNECTOR_REST_NS . '/command-runs' === (string) $request->get_route();
+	}
+
+	/**
+	 * Jeton que require_site_token() a accepté pour cette requête, ou null si elle
+	 * n'a pas été acceptée par lui (jeton absent ou mauvais, signature exigée et
+	 * refusée, ou requête jamais contrôlée).
+	 */
+	public static function accepted_token( WP_REST_Request $request ): ?string {
+		return null !== self::$accepted && isset( self::$accepted[ $request ] ) ? self::$accepted[ $request ] : null;
 	}
 
 	/**

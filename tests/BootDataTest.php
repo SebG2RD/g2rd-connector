@@ -34,6 +34,29 @@ final class BootDataTest extends TestCase {
 		self::assertFalse( BootData::build()['allowDirectLogin'] );
 	}
 
+	public function test_installation_par_adresse_transmise_decochee_et_reglable_par_defaut(): void {
+		$boot = BootData::build();
+
+		self::assertFalse( $boot['installFromUrlEnabled'] );
+		self::assertNull( $boot['installFromUrlLock'] );
+	}
+
+	public function test_installation_par_adresse_cochee_transmise_cochee(): void {
+		$this->options[ Settings::OPTION_KEY ] = [ 'install_from_url_enabled' => true ];
+
+		self::assertTrue( BootData::build()['installFromUrlEnabled'] );
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_installation_par_adresse_verrouillee_sur_un_site_secondaire(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'is_main_site' )->justReturn( false );
+		Functions\when( 'is_super_admin' )->justReturn( false );
+
+		self::assertStringContainsString( 'site principal', (string) BootData::build()['installFromUrlLock'] );
+	}
+
 	public function test_la_case_du_releve_est_transmise_decochee_par_defaut(): void {
 		self::assertFalse( BootData::build()['phpErrorsEnabled'] );
 	}

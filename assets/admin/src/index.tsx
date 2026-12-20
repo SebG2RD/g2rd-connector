@@ -62,6 +62,10 @@ export interface ConnectorBootData {
 	backupEnabled: boolean;
 	/** IPv4 forcée vers l'hôte de stockage des sauvegardes. */
 	forceIpv4ToStorage: boolean;
+	/** Installation d'une extension ou d'un thème par URL + SHA-256 : décochée par défaut. */
+	installFromUrlEnabled: boolean;
+	/** Phrase du verrou (constante d'arrêt, site secondaire d'un réseau) ; null si réglable. */
+	installFromUrlLock: string | null;
 	backup: {
 		enabled: boolean;
 		disabledByConstant: boolean;

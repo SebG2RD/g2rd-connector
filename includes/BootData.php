@@ -19,6 +19,7 @@ namespace G2RD\Connector;
 
 use G2RD\Connector\Backup\BackupSwitch;
 use G2RD\Connector\Backup\Snapshot\BackupAdminView;
+use G2RD\Connector\Install\InstallSwitch;
 use G2RD\Connector\Rollback\RestorePointInventory;
 use G2RD\Connector\Rollback\UnverifiedDownloads;
 use G2RD\Connector\Security\SignatureState;
@@ -55,6 +56,10 @@ final class BootData {
 			// Sauvegardes chiffrées : empreinte de la clé de signature à comparer à la page
 			// d'approbation du service de clés G2RD (créée à la première lecture, case cochée).
 			'backup'                => $backup,
+			// Installation par URL : valeur enregistrée, et phrase du verrou (constante d'arrêt, site
+			// secondaire d'un réseau) ou null si la case est réglable.
+			'installFromUrlEnabled' => true === ( $s[ InstallSwitch::SETTING ] ?? false ),
+			'installFromUrlLock'    => InstallSwitch::lock_message(),
 			// Relevé des erreurs PHP (1.16) : décoché par défaut.
 			'phpErrorsEnabled'      => true === ( $s['php_errors_enabled'] ?? false ),
 			'signatureRequired'     => 'required' === ( $s['signature_policy'] ?? 'report' ),

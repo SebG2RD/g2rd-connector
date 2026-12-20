@@ -21,6 +21,7 @@ namespace G2RD\Connector\Admin;
 
 use G2RD\Connector\Backup\BackupSwitch;
 use G2RD\Connector\Backup\Snapshot\BackupAdminView;
+use G2RD\Connector\Install\InstallSwitch;
 use G2RD\Connector\Outbound\ManagerClient;
 use G2RD\Connector\Settings;
 use G2RD\Connector\Updates\PremiumUpdatesBridge;
@@ -263,7 +264,11 @@ final class Page {
 		} else {
 			$backup_help_id = 'g2rd_backup_enabled_aide';
 		}
-		$enrolled = Settings::is_enrolled();
+		// Installation par adresse : verrouillée (constante d'arrêt, site secondaire), case grisée et
+		// décochée, la phrase du verrou à la place de l'aide ; la valeur enregistrée reste.
+		$install_lock    = InstallSwitch::lock_message();
+		$install_help_id = null === $install_lock ? 'g2rd_install_from_url_enabled_aide' : 'g2rd_install_from_url_enabled_verrou';
+		$enrolled        = Settings::is_enrolled();
 		// Jeton stocké mais inutilisable : le site reste « enrôlé » (d'où le bouton
 		// Déconnecter), mais ne parle plus au manager. On montre l'état réel.
 		$problem = $enrolled ? self::token_problem( Settings::token_state() ) : null;
@@ -435,6 +440,21 @@ final class Page {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row"><?php echo esc_html__( 'Installation par adresse', 'g2rd-connector' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" aria-describedby="<?php echo esc_attr( $install_help_id ); ?>" name="g2rd_install_from_url_enabled" value="1"
+									<?php checked( null === InstallSwitch::off_reason() ); ?> <?php disabled( null !== $install_lock ); ?>>
+								<?php echo esc_html__( 'Autoriser l’installation d’extensions et de thèmes par adresse', 'g2rd-connector' ); ?>
+							</label>
+							<?php if ( null !== $install_lock ) : ?>
+							<p class="description" id="g2rd_install_from_url_enabled_verrou"><?php echo esc_html( $install_lock ); ?></p>
+							<?php else : ?>
+							<p class="description" id="g2rd_install_from_url_enabled_aide"><?php echo esc_html__( 'Cochée, G2RD WP Manager peut installer sur ce site une extension ou un thème absent de wordpress.org, depuis l’adresse d’une archive ZIP (GitHub par défaut) et son empreinte SHA-256, par une commande signée. Désactivée par défaut. Sur un réseau multisite, seul le super-administrateur du réseau devrait la cocher : une extension installée sert à tout le réseau. Pour l’arrêter, décochez la case puis enregistrez.', 'g2rd-connector' ); ?></p>
+							<?php endif; ?>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><?php echo esc_html__( 'Relevé des erreurs PHP', 'g2rd-connector' ); ?></th>
 						<td>
 							<label>
@@ -480,23 +500,28 @@ final class Page {
 
 		// Sauvegardes : réglage verrouillé (site secondaire, ou non super-administrateur d'un réseau),
 		// la valeur enregistrée est gardée (BackupSwitch::without_locked_settings()).
+		// Installation par adresse verrouillée : case désactivée, jamais envoyée ; la valeur enregistrée
+		// est gardée (InstallSwitch::without_locked_setting()).
 		Settings::update(
-			BackupSwitch::without_locked_settings(
-				[
-					'manager_url'             => $url,
-					'heartbeat_enabled'       => ! empty( $_POST['g2rd_heartbeat_enabled'] ),
-					'events_enabled'          => ! empty( $_POST['g2rd_events_enabled'] ),
-					'remote_commands_enabled' => ! empty( $_POST['g2rd_remote_commands_enabled'] ),
-					'force_ipv4_to_manager'   => ! empty( $_POST['g2rd_force_ipv4_to_manager'] ),
-					'allow_direct_login'      => ! empty( $_POST['g2rd_allow_direct_login'] ),
-					// Constante d'arrêt posée : la case est désactivée, donc jamais envoyée ; la valeur
-					// enregistrée est gardée (retirer la constante rend tout, essai E19).
-					'backup_enabled'          => BackupSwitch::disabled_by_constant() ? (bool) Settings::get( 'backup_enabled' ) : ! empty( $_POST['g2rd_backup_enabled'] ),
-					'force_ipv4_to_storage'   => ! empty( $_POST['g2rd_force_ipv4_to_storage'] ),
-					'php_errors_enabled'      => ! empty( $_POST['g2rd_php_errors_enabled'] ),
-					// La lecture du journal ne se règle que par le manager ; relevé décoché, elle est coupée.
-					'php_errors_log_tail'     => ! empty( $_POST['g2rd_php_errors_enabled'] ) && true === Settings::get( 'php_errors_log_tail' ),
-				]
+			InstallSwitch::without_locked_setting(
+				BackupSwitch::without_locked_settings(
+					[
+						'manager_url'             => $url,
+						'heartbeat_enabled'       => ! empty( $_POST['g2rd_heartbeat_enabled'] ),
+						'events_enabled'          => ! empty( $_POST['g2rd_events_enabled'] ),
+						'remote_commands_enabled' => ! empty( $_POST['g2rd_remote_commands_enabled'] ),
+						'force_ipv4_to_manager'   => ! empty( $_POST['g2rd_force_ipv4_to_manager'] ),
+						'allow_direct_login'      => ! empty( $_POST['g2rd_allow_direct_login'] ),
+						// Constante d'arrêt posée : la case est désactivée, donc jamais envoyée ; la valeur
+						// enregistrée est gardée (retirer la constante rend tout, essai E19).
+						'backup_enabled'          => BackupSwitch::disabled_by_constant() ? (bool) Settings::get( 'backup_enabled' ) : ! empty( $_POST['g2rd_backup_enabled'] ),
+						'force_ipv4_to_storage'   => ! empty( $_POST['g2rd_force_ipv4_to_storage'] ),
+						'install_from_url_enabled' => ! empty( $_POST['g2rd_install_from_url_enabled'] ),
+						'php_errors_enabled'      => ! empty( $_POST['g2rd_php_errors_enabled'] ),
+						// La lecture du journal ne se règle que par le manager ; relevé décoché, elle est coupée.
+						'php_errors_log_tail'     => ! empty( $_POST['g2rd_php_errors_enabled'] ) && true === Settings::get( 'php_errors_log_tail' ),
+					]
+				)
 			)
 		);
 

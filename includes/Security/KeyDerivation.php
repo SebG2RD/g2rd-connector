@@ -19,7 +19,9 @@
  *                        par cette même clé ;
  *   - `g2rd-login-v1`  : tickets de connexion directe (DirectLoginTicket) ;
  *   - `g2rd-backup-v1` : réservé à la phase 2 des sauvegardes chiffrées (jeton de
- *                        job) ; aucun appelant pour l'instant.
+ *                        job) ; aucun appelant pour l'instant ;
+ *   - `g2rd-response-v1` : signature des réponses de GET /snapshot
+ *                        (ResponseSignature, preuve d'adresse, 1.19).
  *
  * Un jeton vide est dérivé comme avant, sans refus nouveau : la clé obtenue serait
  * publique, et les appelants refusent déjà ce cas avant de s'en servir
@@ -49,8 +51,11 @@ final class KeyDerivation {
 	/** Réservé à la phase 2 des sauvegardes, jeton de job ; aucun appelant. */
 	public const CONTEXT_BACKUP = 'g2rd-backup-v1';
 
+	/** Signature des réponses de GET /snapshot (ResponseSignature). */
+	public const CONTEXT_RESPONSE = 'g2rd-response-v1';
+
 	/** Seuls contextes acceptés par derive(). */
-	public const CONTEXTS = [ self::CONTEXT_SIGN, self::CONTEXT_LOGIN, self::CONTEXT_BACKUP ];
+	public const CONTEXTS = [ self::CONTEXT_SIGN, self::CONTEXT_LOGIN, self::CONTEXT_BACKUP, self::CONTEXT_RESPONSE ];
 
 	/**
 	 * Clé (32 octets bruts) dérivée d'un secret pour un contexte déclaré.
