@@ -69,6 +69,11 @@ final class SnapshotController {
 	}
 
 	public function handle(): WP_REST_Response {
+		// Jamais d'inventaire figé par un cache (CDN de l'hébergeur compris) : la plateforme y lit
+		// les versions et la mise à jour protégée ouverte pour trancher un constat. En plus du
+		// filtre anti-cache de l'espace g2rd/v1 (Plugin::prevent_rest_cache()).
+		nocache_headers();
+
 		Settings::update( [ 'last_heartbeat_at' => gmdate( 'c' ) ] );
 
 		require_once ABSPATH . 'wp-admin/includes/update.php';

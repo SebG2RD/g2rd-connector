@@ -82,8 +82,17 @@ abstract class SnapshotTestCase extends TestCase {
 	/** @var list<string> Fichiers d'extensions créés par le test, retirés ensuite. */
 	private array $created = [];
 
+	/** Appels à nocache_headers() (en ligne de commande, PHP ne garde aucun en-tête). */
+	protected int $nocache_headers = 0;
+
 	protected function setUp(): void {
 		parent::setUp();
+		$this->nocache_headers = 0;
+		Functions\when( 'nocache_headers' )->alias(
+			function (): void {
+				++$this->nocache_headers;
+			}
+		);
 		$this->transients   = [];
 		$this->calls        = [];
 		$this->site_options = [];
