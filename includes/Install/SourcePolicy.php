@@ -107,6 +107,10 @@ final class SourcePolicy {
 	 * @throws InstallRefused SOURCE_NOT_ALLOWED (règle enfreinte), DOWNLOAD_FAILED (hôte introuvable).
 	 */
 	public function assert_allowed( string $url ): array {
+		// Antislash, espace, caractère de contrôle : analysés autrement par cURL que par wp_parse_url().
+		if ( 1 === preg_match( '/[\\\\\s\x00-\x1f\x7f]/', $url ) ) {
+			throw new InstallRefused( InstallRefused::SOURCE_NOT_ALLOWED );
+		}
 		$parts = wp_parse_url( $url );
 		if ( ! is_array( $parts ) || ! isset( $parts['host'] ) || 'https' !== strtolower( (string) ( $parts['scheme'] ?? '' ) ) ) {
 			throw new InstallRefused( InstallRefused::SOURCE_NOT_ALLOWED );

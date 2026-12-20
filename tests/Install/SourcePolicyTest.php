@@ -60,6 +60,10 @@ final class SourcePolicyTest extends InstallTestCase {
 			'ip v6 littérale'          => [ 'https://[2606:50c0:8000::153]/p.zip' ],
 			'métadonnées nuage'        => [ 'https://169.254.169.254/latest/meta-data' ],
 			'localhost'                => [ 'https://localhost/p.zip' ],
+			'antislash'                => [ 'https://github.com\\@evil.example/p.zip' ],
+			'espace'                   => [ 'https://github.com/acme/p .zip' ],
+			'retour à la ligne'        => [ "https://github.com/acme/p.zip\n" ],
+			'caractère nul'            => [ "https://github.com/acme/p\0.zip" ],
 		];
 	}
 
