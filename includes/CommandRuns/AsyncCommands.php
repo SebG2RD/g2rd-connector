@@ -11,7 +11,8 @@
  * (décision n° 5 du propriétaire). Chaque commande de CommandExecutor::ALLOWED est
  * rangée dans l'une des deux listes, jamais dans les deux (cf. AsyncCommandsTest).
  * Les quatre commandes de sauvegarde, admises en arrière-plan : une tranche tient alors
- * le créneau du site.
+ * le créneau du site. Les deux installations par URL (téléchargement puis installation), admises
+ * comme update_plugin.
  *
  * @package G2RD\Connector
  */
@@ -43,6 +44,8 @@ final class AsyncCommands {
 		'backup_start',
 		'backup_step',
 		'backup_abort',
+		'install_plugin_url',
+		'install_theme_url',
 	];
 
 	/**

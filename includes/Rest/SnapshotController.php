@@ -27,6 +27,7 @@ use G2RD\Connector\CommandRuns\Capability;
 use G2RD\Connector\Cron\UpdatesDiscoveryJob;
 use G2RD\Connector\DirectLogin\SnapshotFields;
 use G2RD\Connector\Environment\SnapshotBlock;
+use G2RD\Connector\Install\InstallFromUrlCommand;
 use G2RD\Connector\PhpErrors\LoggingProbe;
 use G2RD\Connector\PhpErrors\SnapshotBlock as PhpErrorsBlock;
 use G2RD\Connector\ReleaseNotes\ReleaseNotesCommand;
@@ -497,6 +498,9 @@ final class SnapshotController {
 		}
 		if ( BackupSwitch::capability_available() ) {
 			$capabilities[] = BackupSwitch::CAPABILITY;
+		}
+		if ( InstallFromUrlCommand::available() ) {
+			$capabilities[] = InstallFromUrlCommand::CAPABILITY;
 		}
 		return $capabilities;
 	}

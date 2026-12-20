@@ -139,6 +139,65 @@ final class PageTest extends TestCase {
 		self::assertTrue( $this->options[ Settings::OPTION_KEY ]['allow_direct_login'] );
 	}
 
+	public function test_case_de_l_installation_par_adresse_affichee_decochee_par_defaut(): void {
+		$html = $this->render();
+
+		self::assertStringContainsString( 'Autoriser l’installation d’extensions et de thèmes par adresse', $html );
+		self::assertMatchesRegularExpression( '/aria-describedby="g2rd_install_from_url_enabled_aide" name="g2rd_install_from_url_enabled" value="1"\s*>/', $html, 'décochée, réglable' );
+		preg_match( '/<p class="description" id="g2rd_install_from_url_enabled_aide">(.*?)<\/p>/s', $html, $aide );
+		self::assertArrayHasKey( 1, $aide );
+		self::assertStringContainsString( 'SHA-256', $aide[1], 'dit ce que la case permet' );
+		self::assertStringContainsString( 'Désactivée par défaut', $aide[1] );
+		self::assertStringContainsString( 'super-administrateur', $aide[1], 'multisite : qui devrait l’activer' );
+		self::assertStringContainsString( 'décochez la case puis enregistrez', $aide[1], 'comment l’arrêter' );
+	}
+
+	public function test_enregistrer_coche_puis_decoche_l_installation_par_adresse(): void {
+		$_POST = $this->saved_form() + [ 'g2rd_install_from_url_enabled' => '1' ];
+		$this->render();
+		self::assertTrue( $this->options[ Settings::OPTION_KEY ]['install_from_url_enabled'] );
+
+		$_POST = $this->saved_form();
+		$html  = $this->render();
+		self::assertFalse( $this->options[ Settings::OPTION_KEY ]['install_from_url_enabled'] );
+		self::assertDoesNotMatchRegularExpression( '/name="g2rd_install_from_url_enabled" value="1"\s+checked/', $html );
+	}
+
+	/**
+	 * Constante d'arrêt : case grisée et décochée, explication reliée, valeur enregistrée gardée
+	 * (une case désactivée n'est jamais envoyée).
+	 */
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_installation_par_adresse_bloquee_par_la_constante(): void {
+		define( 'G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL', true );
+		$this->options[ Settings::OPTION_KEY ] = [ 'install_from_url_enabled' => true ];
+		$_POST                                 = $this->saved_form();
+
+		$html = $this->render();
+
+		self::assertTrue( $this->options[ Settings::OPTION_KEY ]['install_from_url_enabled'], 'valeur enregistrée gardée' );
+		self::assertMatchesRegularExpression( '/aria-describedby="g2rd_install_from_url_enabled_verrou" name="g2rd_install_from_url_enabled" value="1"\s+disabled=.disabled.>/', $html, 'case décochée et désactivée' );
+		self::assertMatchesRegularExpression( '/<p class="description" id="g2rd_install_from_url_enabled_verrou">[^<]* Cause probable : [^<]*G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL[^<]* Action : [^<]*wp-config\.php[^<]*<\/p>/', $html );
+		self::assertStringNotContainsString( 'id="g2rd_install_from_url_enabled_aide"', $html );
+	}
+
+	#[RunInSeparateProcess]
+	#[PreserveGlobalState( false )]
+	public function test_installation_par_adresse_sans_effet_sur_un_site_secondaire(): void {
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'is_main_site' )->justReturn( false );
+		Functions\when( 'is_super_admin' )->justReturn( false );
+		$this->options[ Settings::OPTION_KEY ] = [ 'install_from_url_enabled' => false ];
+		$_POST                                 = $this->saved_form() + [ 'g2rd_install_from_url_enabled' => '1' ];
+
+		$html = $this->render();
+
+		self::assertFalse( $this->options[ Settings::OPTION_KEY ]['install_from_url_enabled'], 'jamais allumée depuis un blog du réseau' );
+		self::assertMatchesRegularExpression( '/name="g2rd_install_from_url_enabled" value="1"\s+disabled=.disabled.>/', $html );
+		self::assertStringContainsString( 'site principal', $html );
+	}
+
 	/**
 	 * Réseau multisite : le formulaire PHP suit la même règle que le panneau. Processus séparé,
 	 * comme les autres tests qui simulent is_multisite() (une fonction simulée reste définie).

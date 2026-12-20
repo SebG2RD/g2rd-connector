@@ -67,6 +67,8 @@ final class NoWiringTest extends TestCase {
 		'backup_abort',
 		'get_release_notes',
 		'rollback_core',
+		'install_plugin_url',
+		'install_theme_url',
 	];
 
 	/**
@@ -87,6 +89,8 @@ final class NoWiringTest extends TestCase {
 		'backup_abort',
 		'get_release_notes',
 		'rollback_core',
+		'install_plugin_url',
+		'install_theme_url',
 	];
 
 	/**
@@ -233,24 +237,24 @@ final class NoWiringTest extends TestCase {
 	}
 
 	public function test_les_listes_de_commandes_sont_exactement_celles_ecrites_ici(): void {
-		self::assertCount( 21, self::COMMANDES_ADMISES );
-		self::assertCount( 10, self::COMMANDES_SIGNEES_SEULEMENT );
+		self::assertCount( 23, self::COMMANDES_ADMISES );
+		self::assertCount( 12, self::COMMANDES_SIGNEES_SEULEMENT );
 
 		self::assertSame(
 			self::COMMANDES_ADMISES,
 			CommandExecutor::ALLOWED,
-			"CommandExecutor::ALLOWED n'est plus la liste relevée (21 commandes).\n"
+			"CommandExecutor::ALLOWED n'est plus la liste relevée (23 commandes).\n"
 			. "Cause probable : une commande ajoutée, retirée ou déplacée (les quatre commandes backup_* de la "
-			. "phase 4, puis get_release_notes et rollback_core de la 1.18.0, y sont déjà, à la fin).\n"
+			. "phase 4, puis get_release_notes et rollback_core de la 1.18.0, puis install_plugin_url et install_theme_url, y sont déjà, à la fin).\n"
 			. 'Action : si le changement est voulu par un plan, mettre la liste écrite dans ce test à jour '
 			. 'dans le même commit ; sinon, rétablir CommandExecutor::ALLOWED.'
 		);
 		self::assertSame(
 			self::COMMANDES_SIGNEES_SEULEMENT,
 			CommandExecutor::SIGNED_ONLY,
-			"CommandExecutor::SIGNED_ONLY n'est plus la liste relevée (10 commandes).\n"
+			"CommandExecutor::SIGNED_ONLY n'est plus la liste relevée (12 commandes).\n"
 			. "Cause probable : une commande signée ajoutée, retirée ou déplacée (les quatre commandes "
-			. "backup_* de la phase 4, puis get_release_notes et rollback_core de la 1.18.0, y sont déjà, à la fin).\n"
+			. "backup_* de la phase 4, puis get_release_notes et rollback_core de la 1.18.0, puis install_plugin_url et install_theme_url, y sont déjà, à la fin).\n"
 			. 'Action : si le changement est voulu par un plan, mettre la liste écrite dans ce test à jour '
 			. 'dans le même commit ; sinon, rétablir CommandExecutor::SIGNED_ONLY.'
 		);

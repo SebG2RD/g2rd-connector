@@ -47,9 +47,11 @@ final class AucunBranchementTest extends TestCase {
 		// Phase 4 (tâche 31) : les deux cases des sauvegardes, décochées par défaut.
 		'backup_enabled'          => false,
 		'force_ipv4_to_storage'   => false,
+		// Installation par URL : interrupteur local, décoché par défaut (revue du 19/12/2026).
+		'install_from_url_enabled' => false,
 	];
 
-	/** CommandExecutor::ALLOWED d'origin/main, dans son ordre, les quatre commandes de sauvegarde de la phase 4 (tâche 30), puis get_release_notes et rollback_core (1.18.0). */
+	/** CommandExecutor::ALLOWED d'origin/main, dans son ordre, les quatre commandes de sauvegarde de la phase 4 (tâche 30), puis get_release_notes et rollback_core (1.18.0), puis install_plugin_url et install_theme_url (installation par URL). */
 	private const COMMANDES_D_ORIGINE = [
 		'clear_cache',
 		'check_updates',
@@ -72,9 +74,11 @@ final class AucunBranchementTest extends TestCase {
 		'backup_abort',
 		'get_release_notes',
 		'rollback_core',
+		'install_plugin_url',
+		'install_theme_url',
 	];
 
-	/** CommandExecutor::SIGNED_ONLY d'origin/main, dans son ordre, les quatre commandes de sauvegarde de la phase 4 (tâche 30), puis get_release_notes et rollback_core (1.18.0). */
+	/** CommandExecutor::SIGNED_ONLY d'origin/main, dans son ordre, les quatre commandes de sauvegarde de la phase 4 (tâche 30), puis get_release_notes et rollback_core (1.18.0), puis install_plugin_url et install_theme_url (installation par URL). */
 	private const COMMANDES_SIGNEES_D_ORIGINE = [
 		'rollback_plugin',
 		'delete_restore_point',
@@ -86,6 +90,8 @@ final class AucunBranchementTest extends TestCase {
 		'backup_abort',
 		'get_release_notes',
 		'rollback_core',
+		'install_plugin_url',
+		'install_theme_url',
 	];
 
 	/**

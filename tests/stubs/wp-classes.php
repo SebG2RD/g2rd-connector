@@ -204,6 +204,21 @@ if ( ! class_exists( 'WP_Theme' ) ) {
 		public function get_stylesheet_directory(): string {
 			return $this->dir;
 		}
+
+		/** @var WP_Error|false Erreur du thème (parent manquant…) : fixée par le test. */
+		public $errors = false;
+
+		/** Thème autorisé sur le site (multisite) : fixé par le test. */
+		public bool $allowed = true;
+
+		/** @return WP_Error|false */
+		public function errors() {
+			return $this->errors;
+		}
+
+		public function is_allowed(): bool {
+			return $this->allowed;
+		}
 	}
 }
 
@@ -350,6 +365,20 @@ if ( ! class_exists( 'Theme_Upgrader' ) ) {
 		public function upgrade( string $stylesheet ) {
 			unset( $stylesheet );
 			return self::$next_result;
+		}
+
+		/**
+		 * Crochet que Theme_Upgrader::install() ajoute à `upgrader_post_install` (téléchargement d'un
+		 * parent manquant) ; ici sans effet.
+		 *
+		 * @param mixed $install_result
+		 * @param mixed $hook_extra
+		 * @param mixed $child_result
+		 * @return mixed
+		 */
+		public function check_parent_theme_filter( $install_result, $hook_extra, $child_result ) {
+			unset( $hook_extra, $child_result );
+			return $install_result;
 		}
 	}
 }
