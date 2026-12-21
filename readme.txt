@@ -4,7 +4,7 @@ Tags: management, monitoring, multisite, dashboard, agency
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.19.0-rc.1
+Stable tag: 1.19.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,7 @@ This plugin relies on the **G2RD WP Manager** service operated by G2RD Agence We
 * Since 1.18, the result of a protected WordPress update or of a WordPress rollback, sent to the manager with the command result: versions before and after, health check results, database version numbers (`db_version`) before and after, rollback deadline, language of the reinstalled package and, when a rollback was not possible, its reason.
 * Since 1.19, the `/snapshot` answer also contains a `response_proof` block: the number of answers the site could not sign since the previous `/snapshot` call because their headers had already been sent. When the manager asks for it, the answer carries an `X-G2RD-Response-Signature` header (HMAC-SHA256 computed with a key derived from the site token, over the request's timestamp and nonce and the answer body); the token itself is never sent.
 * Since 1.19, the `/snapshot` answer also describes the protected plugin update in progress on the site, if any: plugin file, current step, seconds since its last step and since it started, whether it is still running and whether a recovery already ran. A protected WordPress update in progress is described the same way, with an empty plugin file. Its internal identifier, its recovery token and its context (previous version, activation state) are never sent. The `/snapshot` answer is sent with WordPress' no-cache headers, so that a cache or CDN does not serve an outdated inventory.
+* Since 1.19 (off by default): installation by address. Only when the box "Installation par adresse" is ticked in the connector settings (and the `G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL` constant is not set), the manager can send a signed `install_plugin_url` or `install_theme_url` command: the site then downloads a ZIP archive from the HTTPS address given in the command (by default only github.com and its download hosts; a site can change this list with a filter), checks its SHA-256 fingerprint and installs it. That download is a plain request to the address given, made from the site: the server that hosts the archive sees the site's IP address, and nothing else from the site is added to the request. The site then reports the outcome to the manager with the command result: type, slug, plugin file, installed version, whether activation was requested and done, the SHA-256 and the size of the archive, or the reason of a refusal. While the box is off, the site refuses these commands and does not announce the `install_from_url` capability. The downloaded archive is deleted after the installation.
 
 **Nothing is sent before enrollment.** Enrollment is a manual one-shot action that requires an invitation token obtained from your manager admin.
 
@@ -109,13 +110,11 @@ Backups are prepared in wp-content/g2rd-backups, inside a folder whose name is d
 
 == Changelog ==
 
-= 1.19.0-rc.1 =
+= 1.19.0 =
 
-* **Pre-release (pilot).** Three additions, all dormant until the manager asks for them:
-  signed `install_plugin_url` / `install_theme_url` commands (off by default: the local switch must be turned on on the site),
-  a signed `/snapshot` answer on request (`response_signature` capability) and a description of the protected update in progress
-  (`update_txn` block, no-cache headers).
-* **Security: on a multisite network, only a super administrator can turn on installation by address**, from the connector settings page or the REST API (the box is greyed out with an explanation for anyone else; the saved value stays applied). A download address that contains a backslash, a space or a control character is now refused.
+* **New: installation of a plugin or theme by address (off by default).** The manager can send signed `install_plugin_url` / `install_theme_url` commands: the site downloads a ZIP archive from an HTTPS address, checks its SHA-256 fingerprint and installs it. Nothing happens until the box "Installation par adresse" is ticked in the connector settings; the `G2RD_CONNECTOR_DISABLE_INSTALL_FROM_URL` constant in `wp-config.php` blocks it for good. On a multisite network, only the main site accepts it and only a super administrator can tick the box (the box is greyed out with an explanation for anyone else; the saved value stays applied). A download address that contains a backslash, a space or a control character is refused.
+* **New: signed `/snapshot` answer.** When the manager asks for it, the answer carries an `X-G2RD-Response-Signature` header (`response_signature` capability), so the manager can check that the inventory was not altered on the way. No data is added.
+* **New: description of the protected update in progress (`update_txn` block).** The `/snapshot` answer says which protected update is running (step, time since the last step, recovery already done or not) and is sent with no-cache headers so that a CDN does not serve an outdated inventory.
 
 = 1.18.1 =
 
