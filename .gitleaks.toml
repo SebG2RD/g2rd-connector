@@ -1,0 +1,21 @@
+# Gitleaks : règles par défaut, plus les exceptions NOMMÉES des vecteurs d'essai versionnés.
+# Chaque exception est un chemin exact, jamais un dossier ni un motif large : un vrai secret collé
+# ailleurs, même dans les essais, reste détecté. Une ligne ajoutée = une raison en commentaire.
+# Même convention que le dépôt de la plateforme (.gitleaks.toml).
+title = "G2RD Connector"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Vecteurs d'essai versionnés à dessein (aucune clé réelle)"
+paths = [
+  # Vecteurs du format de sauvegarde G2BK : clés générées pour l'essai, copie de la plateforme.
+  '''^tests/fixtures/backup-format-vectors\.json$''',
+  # Vecteurs de dérivation de clé de la preuve d'adresse : clés calculées à partir de jetons d'essai
+  # fixes, partagées à l'octet avec la plateforme.
+  '''^tests/fixtures/key-derivation-vectors\.json$''',
+  # Vecteur partagé de la restauration (plan M4, R1-1) : clés dérivées d'étiquettes publiques par
+  # tools/backup-keys/scripts/vecteurs-restauration.ts (plateforme), copié à l'octet.
+  '''^tests/fixtures/backup-restore-vectors\.json$''',
+]
