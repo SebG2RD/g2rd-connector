@@ -24,10 +24,15 @@ final class PreservedOptions {
 	public const PREFIX = 'g2rd_';
 
 	/**
-	 * @param string $option_name Nom de l'option (comparaison sensible à la casse ; voir sql_condition()).
+	 * Préfixe comparé sans tenir compte de la casse ASCII, comme sql_condition() avec la collation
+	 * d'option_name et comme son index unique (décision du 24/12/2026) : `G2RD_x` est préservé.
+	 * Limite : une collation qui assimile aussi des lettres accentuées (`ĝ2rd_`) en garderait un peu
+	 * plus côté SQL ; aucune option du connecteur ne prend cette forme.
+	 *
+	 * @param string $option_name Nom de l'option.
 	 */
 	public static function preserved( string $option_name ): bool {
-		return str_starts_with( $option_name, self::PREFIX );
+		return 0 === strncasecmp( $option_name, self::PREFIX, strlen( self::PREFIX ) );
 	}
 
 	/**
@@ -35,10 +40,9 @@ final class PreservedOptions {
 	 * caractère) : MySQL lit `g2rd\_%`. Texte constant, sans valeur venue du site ; dans
 	 * $wpdb->prepare(), doubler « % ».
 	 *
-	 * Écart connu, à trancher avant R3 : cette condition suit la collation d'option_name, en général
-	 * insensible à la casse (elle garde aussi `G2RD_x`), alors que preserved() y est sensible. C'est
-	 * voulu tant que R3 n'a pas tranché : l'index unique d'option_name est lui aussi insensible à la
-	 * casse, et une ligne `G2RD_…` du dump non écartée heurterait la ligne vivante `g2rd_…`.
+	 * Sa casse suit la collation d'option_name (en général insensible à la casse, comme l'index
+	 * unique), donc preserved() : une ligne `G2RD_…` du dump est écartée et ne heurte jamais la ligne
+	 * vivante `g2rd_…`.
 	 */
 	public static function sql_condition(): string {
 		return "option_name LIKE 'g2rd\\\\_%'";
