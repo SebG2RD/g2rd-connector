@@ -126,8 +126,8 @@ final class RestoreRefused extends \RuntimeException {
 
 	/**
 	 * Codes passagers : la plateforme réessaie après ce délai (secondes). Valeurs du contrat
-	 * (docs/backup-restore.md § 8, dépôt de la plateforme) ; pas de plafond à 60 s comme pour les
-	 * sauvegardes, le stockage pouvant rester injoignable plus longtemps.
+	 * (docs/backup-restore.md § 8, dépôt de la plateforme). Pas le plafond de 60 s des sauvegardes :
+	 * Rest\CommandController transmet un `retry_after` de 1 à 3 600 s.
 	 */
 	private const DEFAULT_RETRY = [
 		self::LOCK_UNAVAILABLE    => 30,
