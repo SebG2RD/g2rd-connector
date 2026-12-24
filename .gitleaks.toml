@@ -19,3 +19,17 @@ paths = [
   # tools/backup-keys/scripts/vecteurs-restauration.ts (plateforme), copié à l'octet.
   '''^tests/fixtures/backup-restore-vectors\.json$''',
 ]
+
+# Fausses alertes de la seule règle generic-api-key : l'exception ne vaut que pour cette règle,
+# toute autre règle (clé privée, jeton AWS…) reste active sur ces fichiers.
+[[allowlists]]
+description = "Fausses alertes generic-api-key nommées (aucun secret)"
+targetRules = ["generic-api-key"]
+paths = [
+  # Vecteurs publics X25519 de la RFC 7748 §6.1 utilisés par l'autotest cryptographique.
+  '''^includes/Backup/Crypto/SelfTest\.php$''',
+  # Nom d'option WordPress (g2rd_pending_outcomes), pas une clé.
+  '''^includes/Rollback/PendingOutcomes\.php$''',
+  # Fausse clé de licence d'un essai hostile, inventée pour l'essai.
+  '''^tests/Commands/UpdatePluginLegacyTest\.php$''',
+]
