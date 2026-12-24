@@ -7,7 +7,9 @@
  * open_key() ouvre la clé de données scellée d'un en-tête déjà lu (HPKE, info « g2bk-v1/dek »,
  * aad = préfixe) avec la clé secrète X25519 du destinataire, puis recalcule l'engagement
  * (SegmentHeader::commitment()) et le compare à celui de l'en-tête par hash_equals(). La clé rendue
- * est à effacer par l'appelant dès qu'elle a servi.
+ * est à effacer par l'appelant dès qu'elle a servi. open_resealed_key() fait de même pour une clé
+ * rescellée vers la clé éphémère d'une restauration (info « g2bk-v1/reseal », plan M4, R1-4), et
+ * decrypt_resealed() est decrypt() avec cette clé.
  *
  * decrypt() lit un segment entier depuis un flux et passe son clair à $sink, bloc par bloc :
  * - contrôles dans l'ordre du contrat (§ 12) : en-tête (header_truncated en premier, puis
@@ -71,6 +73,9 @@ use G2RD\Connector\Backup\Crypto\Aead;
 
 final class SegmentReader {
 
+	/** Usage HPKE du rescellement d'une restauration (docs/backup-format.md § 5, tableau des usages de HPKE). */
+	public const RESEAL_INFO = 'g2bk-v1/reseal';
+
 	/** Clé de données, 32 octets. */
 	private const DATA_KEY_BYTES = 32;
 
@@ -116,6 +121,21 @@ final class SegmentReader {
 		if ( null === $data_key ) {
 			throw new FormatError( FormatError::SEAL_OPEN_FAILED ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- code stable du format (constante), aucune donnée reçue.
 		}
+		return $this->committed( $header, $data_key );
+	}
+
+	/**
+	 * Contrôle de longueur et d'engagement d'une clé de données ouverte (open_key(),
+	 * open_resealed_key()) ; la clé refusée est effacée.
+	 *
+	 * @param SegmentHeader $header   En-tête du segment.
+	 * @param string        $data_key Clé de données ouverte.
+	 *
+	 * @return string La clé, si elle tient l'engagement de l'en-tête.
+	 *
+	 * @throws FormatError SEAL_OPEN_FAILED (longueur) ; KEY_COMMITMENT_MISMATCH.
+	 */
+	private function committed( SegmentHeader $header, string $data_key ): string {
 		if ( self::DATA_KEY_BYTES !== strlen( $data_key ) ) {
 			// Impossible avec une clé scellée de 48 octets (32 et l'étiquette), contrôlée par
 			// SegmentHeader : refus sûr quand même.
@@ -146,6 +166,69 @@ final class SegmentReader {
 	 * @throws FormatError                Premier refus, dans l'ordre du contrat ; CRYPTO_UNAVAILABLE.
 	 */
 	public function decrypt( $in, string $recipient_secret, \Closure $sink ): array {
+		return $this->decrypt_with( $in, $sink, fn ( SegmentHeader $header ): string => $this->open_key( $header, $recipient_secret ) );
+	}
+
+	/**
+	 * Ouvre une clé de données rescellée par le service de clés vers la clé éphémère d'une
+	 * restauration (plan M4, R1-4 ; docs/backup-restore.md § 6, dépôt de la plateforme) : HPKE,
+	 * info RESEAL_INFO, aad = backup_id (16) ‖ segment_index (4) ‖ site_key_version (4) lus dans
+	 * l'en-tête ; puis le même contrôle d'engagement que open_key(). Une clé rescellée pour un autre
+	 * segment, une autre sauvegarde ou une autre version ne s'ouvre pas (aad) ; une autre clé sous
+	 * les bonnes données associées échoue à l'engagement. La clé rendue est à effacer par l'appelant.
+	 *
+	 * @param SegmentHeader $header           En-tête lu par SegmentHeader::parse().
+	 * @param string        $ephemeral_secret Clé secrète X25519 éphémère de la restauration, 32 octets.
+	 * @param string        $enc              enc du rescellement, 32 octets attendus.
+	 * @param string        $sealed_dek       Clé de données rescellée, étiquette comprise.
+	 *
+	 * @return string Clé de données, 32 octets.
+	 *
+	 * @throws FormatError               SEAL_OPEN_FAILED ; KEY_COMMITMENT_MISMATCH ; CRYPTO_UNAVAILABLE ; BAD_PUBLIC_KEY.
+	 * @throws \InvalidArgumentException Clé secrète qui n'a pas 32 octets : erreur de programmation.
+	 */
+	public function open_resealed_key( SegmentHeader $header, string $ephemeral_secret, string $enc, string $sealed_dek ): string {
+		$aad      = $header->backup_id() . pack( 'N', $header->segment_index() ) . pack( 'N', $header->site_key_version() );
+		$data_key = $this->hpke->open( $ephemeral_secret, $enc, self::RESEAL_INFO, $aad, $sealed_dek );
+		if ( null === $data_key ) {
+			throw new FormatError( FormatError::SEAL_OPEN_FAILED ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- code stable du format (constante), aucune donnée reçue.
+		}
+		return $this->committed( $header, $data_key );
+	}
+
+	/**
+	 * decrypt() avec une clé rescellée (restauration) au lieu de la clé secrète du site.
+	 *
+	 * @param resource                $in               Flux d'entrée, ouvert en lecture, au début du segment.
+	 * @param string                  $ephemeral_secret Clé secrète X25519 éphémère, 32 octets.
+	 * @param string                  $enc              enc du rescellement.
+	 * @param string                  $sealed_dek       Clé de données rescellée.
+	 * @param \Closure( string ): void $sink             Reçoit le clair de chaque bloc, dans l'ordre.
+	 *
+	 * @return array{header: SegmentHeader, blocks: int, bytes: int} Comme decrypt().
+	 *
+	 * @throws \InvalidArgumentException Entrée qui n'est pas un flux ; clé secrète de longueur fausse.
+	 * @throws \LogicException            Lecture imbriquée sur le même lecteur.
+	 * @throws FormatError                Premier refus, dans l'ordre du contrat ; CRYPTO_UNAVAILABLE.
+	 */
+	public function decrypt_resealed( $in, string $ephemeral_secret, string $enc, string $sealed_dek, \Closure $sink ): array {
+		return $this->decrypt_with( $in, $sink, fn ( SegmentHeader $header ): string => $this->open_resealed_key( $header, $ephemeral_secret, $enc, $sealed_dek ) );
+	}
+
+	/**
+	 * Corps commun de decrypt() et decrypt_resealed() : $open ouvre la clé de données de l'en-tête.
+	 *
+	 * @param resource                       $in   Flux d'entrée.
+	 * @param \Closure( string ): void        $sink Reçoit le clair de chaque bloc.
+	 * @param \Closure( SegmentHeader ): string $open Ouvre et contrôle la clé de données.
+	 *
+	 * @return array{header: SegmentHeader, blocks: int, bytes: int}
+	 *
+	 * @throws \InvalidArgumentException Entrée qui n'est pas un flux.
+	 * @throws \LogicException            Lecture imbriquée sur le même lecteur.
+	 * @throws FormatError                Premier refus, dans l'ordre du contrat.
+	 */
+	private function decrypt_with( $in, \Closure $sink, \Closure $open ): array {
 		if ( ! is_resource( $in ) ) {
 			throw new \InvalidArgumentException( 'Segment G2BK impossible à lire : l\'entrée doit être un flux ouvert en lecture. Cause probable : erreur de programmation (chemin passé à la place du flux). Action : passer le flux rendu par fopen().' );
 		}
@@ -157,7 +240,7 @@ final class SegmentReader {
 			$bytes = '';
 			self::fill( $in, $bytes, SegmentHeader::BYTES );
 			$header   = SegmentHeader::parse( $bytes );
-			$data_key = $this->open_key( $header, $recipient_secret );
+			$data_key = $open( $header );
 			try {
 				$this->block_key = SegmentHeader::block_key( $data_key );
 			} finally {

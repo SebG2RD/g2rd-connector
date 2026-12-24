@@ -387,7 +387,8 @@ final class SegmentReaderTest extends TestCase {
 		// Même règle que Sodium::wipe(), SegmentHeader et SegmentWriter : sodium_memzero() n'est
 		// appelée que dans wipe_native(), que wipe() choisit par extension_loaded( 'sodium' ), jamais
 		// par function_exists() (sans l'extension, le sodium_memzero() global de sodium_compat lève).
-		// L'engagement est comparé par hash_equals(), dans open_key().
+		// L'engagement est comparé par hash_equals(), en un seul endroit : committed(), commun à
+		// open_key() et open_resealed_key() (restauration, plan M4 R1-4).
 		$memzero   = [];
 		$extension = [];
 		$egalites  = [];
@@ -404,7 +405,7 @@ final class SegmentReaderTest extends TestCase {
 		}
 		self::assertSame( [ 'wipe_native:sodium_memzero' ], $memzero );
 		self::assertSame( [ 'wipe:extension_loaded' ], $extension );
-		self::assertSame( [ 'open_key' ], $egalites );
+		self::assertSame( [ 'committed' ], $egalites );
 	}
 
 	// ---------------------------------------------------------------------------------------
