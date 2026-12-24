@@ -126,16 +126,17 @@ final class SegmentReader {
 
 	/**
 	 * Contrôle de longueur et d'engagement d'une clé de données ouverte (open_key(),
-	 * open_resealed_key()) ; la clé refusée est effacée.
+	 * open_resealed_key()) ; la clé refusée est effacée. Passée par référence : une copie par valeur
+	 * partagerait la chaîne de l'appelant, que sodium_memzero() n'écrase pas (voir wipe()).
 	 *
 	 * @param SegmentHeader $header   En-tête du segment.
-	 * @param string        $data_key Clé de données ouverte.
+	 * @param string        $data_key Clé de données ouverte, effacée en place si elle est refusée.
 	 *
 	 * @return string La clé, si elle tient l'engagement de l'en-tête.
 	 *
 	 * @throws FormatError SEAL_OPEN_FAILED (longueur) ; KEY_COMMITMENT_MISMATCH.
 	 */
-	private function committed( SegmentHeader $header, string $data_key ): string {
+	private function committed( SegmentHeader $header, string &$data_key ): string {
 		if ( self::DATA_KEY_BYTES !== strlen( $data_key ) ) {
 			// Impossible avec une clé scellée de 48 octets (32 et l'étiquette), contrôlée par
 			// SegmentHeader : refus sûr quand même.
