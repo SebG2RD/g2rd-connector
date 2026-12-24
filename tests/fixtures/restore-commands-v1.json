@@ -1,0 +1,31 @@
+{
+  "description": "Commandes de restauration du connecteur (plan M4, R1-2), lues par la plateforme (R4). Toutes SIGNED_ONLY, admises en arrière-plan, idempotentes par restore_id et step. Jamais d'URL, de clé ni de contenu dans un rapport.",
+  "version": 1,
+  "commands": [ "restore_start", "restore_step", "restore_abort", "restore_apply", "restore_revert" ],
+  "r2_commands": [ "restore_start", "restore_step", "restore_abort" ],
+  "contracts": { "1": "préparation à blanc seulement (R2)", "2": "bascule et retour arrière (R3)" },
+  "limits": { "max_urls_per_step": 4, "report_max_bytes": 16384, "staged_ttl_seconds": 1800, "authorized_ttl_seconds": 43200, "attestation_max_bytes": 2048, "presigned_url_max_bytes": 1024, "presigned_url_max_expires_seconds": 900 },
+  "payloads": {
+    "restore_start": { "restore_id": "6f1c0e5a9b8d47e2a3c4b5d6e7f80912", "scope": "both", "backups": [ { "backup_id": "8985695e536befd8b249c869f62ee42b", "type": "full" } ] },
+    "restore_step": { "restore_id": "6f1c0e5a9b8d47e2a3c4b5d6e7f80912", "step": 1, "action": "authorize", "authorize": [ { "backup_id": "8985695e536befd8b249c869f62ee42b", "attestation": "7b…", "attestation_signature": "…", "index": "7b…", "index_signature": "…", "resealed": [ { "segment_index": 0, "enc": "…", "sealed_dek": "…" } ] } ] },
+    "restore_step_fetch": { "restore_id": "6f1c0e5a9b8d47e2a3c4b5d6e7f80912", "step": 2, "action": "fetch", "urls": [ { "backup_id": "8985695e536befd8b249c869f62ee42b", "segment": 0, "url": "https://s3.fr-par.scw.cloud/…?versionId=…&X-Amz-Signature=…" } ] },
+    "restore_step_stage": { "restore_id": "6f1c0e5a9b8d47e2a3c4b5d6e7f80912", "step": 3, "action": "stage" },
+    "restore_abort": { "restore_id": "6f1c0e5a9b8d47e2a3c4b5d6e7f80912" },
+    "restore_apply": { "restore_id": "6f1c0e5a9b8d47e2a3c4b5d6e7f80912", "step": 4 },
+    "restore_step_resume": { "restore_id": "6f1c0e5a9b8d47e2a3c4b5d6e7f80912", "step": 9, "action": "resume" },
+    "restore_revert": { "restore_id": "6f1c0e5a9b8d47e2a3c4b5d6e7f80912", "step": 12 }
+  },
+  "results": {
+    "restore_start": [ "restore_id", "phase", "ephemerals" ],
+    "ephemeral": [ "backup_id", "public_key", "issued_at", "signature" ],
+    "report": [ "restore_id", "phase", "step", "needed", "progress", "staged", "warnings", "slice_ms" ],
+    "needed": [ "backup_id", "segment" ],
+    "progress": [ "segments_done", "segments_total", "bytes_done", "files_staged", "tables_seen" ],
+    "staged": [ "files_added", "files_changed", "files_deleted", "tables", "staged_until", "disk_needed_bytes", "return_point", "switch_estimate_ms" ],
+    "restore_abort": [ "restore_id", "aborted", "reason" ]
+  },
+  "phases": [ "idle", "keyed", "authorized", "fetching", "staged", "aborted", "failed", "applying", "checking", "done", "reverting", "reverted" ],
+  "apply_steps": [ "verify", "import", "switch", "switching" ],
+  "scopes": [ "both", "db", "files" ],
+  "warnings": [ "wp_config_not_restored", "connector_not_restored", "wp_content_outside_root", "dump_not_consistent", "php_version_older", "wp_version_differs", "inodes_unverified", "disk_unverified", "links_not_restored", "unreadable_kept", "maintenance_left", "health_unverifiable" ]
+}
