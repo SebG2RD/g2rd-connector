@@ -43,9 +43,9 @@ final class PreservedOptionsTest extends TestCase {
 		self::assertTrue( PreservedOptions::preserved( 'g2rd_restore_state' ) );
 	}
 
-	public function test_la_condition_sql_est_litterale_et_sensible_a_la_casse(): void {
-		// « _ » échappé par « ! » (indépendant de NO_BACKSLASH_ESCAPES) ; comparaison binaire, comme
-		// str_starts_with() (option_name est souvent en collation insensible à la casse).
-		self::assertSame( "option_name LIKE CAST('g2rd!_%' AS BINARY) ESCAPE '!'", PreservedOptions::sql_condition() );
+	public function test_la_condition_sql_echappe_le_souligne(): void {
+		// Condition du plan (R1-6) et de docs/backup-restore.md § 7, gardée telle quelle : sa casse
+		// suit la collation d'option_name, comme l'index unique de la table (question ouverte pour R3).
+		self::assertSame( "option_name LIKE 'g2rd\\\\_%'", PreservedOptions::sql_condition() );
 	}
 }

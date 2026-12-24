@@ -24,20 +24,23 @@ final class PreservedOptions {
 	public const PREFIX = 'g2rd_';
 
 	/**
-	 * @param string $option_name Nom de l'option (sensible à la casse, comme sql_condition()).
+	 * @param string $option_name Nom de l'option (comparaison sensible à la casse ; voir sql_condition()).
 	 */
 	public static function preserved( string $option_name ): bool {
 		return str_starts_with( $option_name, self::PREFIX );
 	}
 
 	/**
-	 * Condition SQL sur `option_name`, équivalente à preserved() : « _ » échappé par « ! » (sinon il
-	 * vaudrait n'importe quel caractère ; « ! » plutôt que « \ » pour ne pas dépendre de
-	 * NO_BACKSLASH_ESCAPES), et comparaison binaire (option_name est souvent en collation insensible
-	 * à la casse : `G2RD_x` d'une autre extension serait sinon gardé). Texte constant, sans valeur
-	 * venue du site ; dans $wpdb->prepare(), doubler « % ».
+	 * Condition SQL sur `option_name`, le souligné échappé (sinon `_` vaudrait n'importe quel
+	 * caractère) : MySQL lit `g2rd\_%`. Texte constant, sans valeur venue du site ; dans
+	 * $wpdb->prepare(), doubler « % ».
+	 *
+	 * Écart connu, à trancher avant R3 : cette condition suit la collation d'option_name, en général
+	 * insensible à la casse (elle garde aussi `G2RD_x`), alors que preserved() y est sensible. C'est
+	 * voulu tant que R3 n'a pas tranché : l'index unique d'option_name est lui aussi insensible à la
+	 * casse, et une ligne `G2RD_…` du dump non écartée heurterait la ligne vivante `g2rd_…`.
 	 */
 	public static function sql_condition(): string {
-		return "option_name LIKE CAST('g2rd!_%' AS BINARY) ESCAPE '!'";
+		return "option_name LIKE 'g2rd\\\\_%'";
 	}
 }
