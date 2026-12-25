@@ -36,8 +36,8 @@ final class PreservedOptions {
 	}
 
 	/**
-	 * Condition SQL sur `option_name`, le souligné échappé (sinon `_` vaudrait n'importe quel
-	 * caractère) : MySQL lit `g2rd\_%`. Texte constant, sans valeur venue du site ; dans
+	 * Condition SQL sur `option_name`, le souligné échappé par `!` (sinon `_` vaudrait n'importe quel
+	 * caractère), sans antislash : NO_BACKSLASH_ESCAPES ne le laisserait rien échapper. Texte constant, sans valeur venue du site ; dans
 	 * $wpdb->prepare(), doubler « % ».
 	 *
 	 * Sa casse suit la collation d'option_name (en général insensible à la casse, comme l'index
@@ -45,6 +45,6 @@ final class PreservedOptions {
 	 * vivante `g2rd_…`.
 	 */
 	public static function sql_condition(): string {
-		return "option_name LIKE 'g2rd\\\\_%'";
+		return "option_name LIKE 'g2rd!_%' ESCAPE '!'";
 	}
 }

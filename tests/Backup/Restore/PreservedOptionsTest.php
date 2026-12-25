@@ -51,9 +51,12 @@ final class PreservedOptionsTest extends TestCase {
 		self::assertSame( PreservedOptions::preserved( 'g2rd_restore_state' ), PreservedOptions::preserved( 'G2RD_RESTORE_STATE' ) );
 	}
 
-	public function test_la_condition_sql_echappe_le_souligne(): void {
-		// Condition du plan (R1-6) et de docs/backup-restore.md § 7 : sa casse suit la collation
-		// d'option_name, comme l'index unique de la table et comme preserved().
-		self::assertSame( "option_name LIKE 'g2rd\\\\_%'", PreservedOptions::sql_condition() );
+	public function test_la_condition_sql_echappe_le_souligne_sans_antislash(): void {
+		// Sous NO_BACKSLASH_ESCAPES (que wpdb::set_sql_mode() garde) « \ » n'échappe rien dans LIKE :
+		// l'échappement est explicite (ESCAPE '!'), comme DatabaseDumper::like_prefix(). Sa casse suit
+		// la collation d'option_name, comme l'index unique de la table et comme preserved().
+		$condition = PreservedOptions::sql_condition();
+		self::assertSame( "option_name LIKE 'g2rd!_%' ESCAPE '!'", $condition );
+		self::assertStringNotContainsString( '\\', $condition );
 	}
 }
