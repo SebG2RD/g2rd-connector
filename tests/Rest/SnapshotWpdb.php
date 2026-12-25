@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace G2RD\Connector\Tests\Rest;
 
+use G2RD\Connector\Backup\Restore\RestoreState;
 use G2RD\Connector\Backup\State\BackupState;
 
 /**
@@ -97,7 +98,7 @@ final class SnapshotWpdb {
 		return count(
 			array_filter(
 				$this->queries,
-				static fn ( string $q ): bool => ! str_contains( $q, 'VERSION()' ) && ! str_contains( $q, "option_name = '" . BackupState::OPTION . "'" )
+				static fn ( string $q ): bool => ! str_contains( $q, 'VERSION()' ) && ! str_contains( $q, "option_name = '" . BackupState::OPTION . "'" ) && ! str_contains( $q, "option_name = '" . RestoreState::OPTION . "'" )
 			)
 		);
 	}

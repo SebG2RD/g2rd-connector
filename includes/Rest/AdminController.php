@@ -81,6 +81,12 @@ final class AdminController {
 				'required' => false,
 				'type'     => 'boolean',
 			],
+			// Restauration (plan M4, R-D9) : décochée par défaut ; ignorée hors du site principal / sans
+			// super-administrateur, comme les sauvegardes (cf. collect_settings()).
+			'restore_enabled'         => [
+				'required' => false,
+				'type'     => 'boolean',
+			],
 			// Installation par URL : décochée par défaut ; ignorée quand elle est verrouillée
 			// (constante d'arrêt, site secondaire d'un réseau ; cf. collect_settings()).
 			'install_from_url_enabled' => [
@@ -224,7 +230,7 @@ final class AdminController {
 	public function collect_settings( WP_REST_Request $request ): array {
 		$settings = [ 'manager_url' => (string) $request->get_param( 'manager_url' ) ];
 
-		foreach ( [ 'heartbeat_enabled', 'events_enabled', 'remote_commands_enabled', 'force_ipv4_to_manager', 'allow_direct_login', 'php_errors_enabled', 'backup_enabled', 'force_ipv4_to_storage', 'install_from_url_enabled' ] as $flag ) {
+		foreach ( [ 'heartbeat_enabled', 'events_enabled', 'remote_commands_enabled', 'force_ipv4_to_manager', 'allow_direct_login', 'php_errors_enabled', 'backup_enabled', 'force_ipv4_to_storage', 'restore_enabled', 'install_from_url_enabled' ] as $flag ) {
 			$value = $request->get_param( $flag );
 			if ( null !== $value ) {
 				$settings[ $flag ] = (bool) $value;

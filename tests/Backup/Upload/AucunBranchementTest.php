@@ -47,6 +47,8 @@ final class AucunBranchementTest extends TestCase {
 		// Phase 4 (tâche 31) : les deux cases des sauvegardes, décochées par défaut.
 		'backup_enabled'          => false,
 		'force_ipv4_to_storage'   => false,
+		// Restauration (plan M4 R2-2) : case décochée par défaut, distincte de celle des sauvegardes.
+		'restore_enabled'         => false,
 		// Installation par URL : interrupteur local, décoché par défaut (revue du 19/12/2026).
 		'install_from_url_enabled' => false,
 	];

@@ -22,7 +22,9 @@ declare(strict_types=1);
 namespace G2RD\Connector\Rest;
 
 use G2RD\Connector\Backup\BackupSwitch;
+use G2RD\Connector\Backup\Restore\RestoreSwitch;
 use G2RD\Connector\Backup\Snapshot\BackupBlock;
+use G2RD\Connector\Backup\Snapshot\RestoreBlock;
 use G2RD\Connector\CommandRuns\Capability;
 use G2RD\Connector\Cron\UpdatesDiscoveryJob;
 use G2RD\Connector\DirectLogin\SnapshotFields;
@@ -125,6 +127,8 @@ final class SnapshotController {
 			// Sauvegardes chiffrées (phase 4) : interrupteur, clés publiques, état, dernière issue ;
 			// jamais de clé secrète. Placé juste avant `environment`, que suivent les blocs de la 1.16.
 			'backup'            => BackupBlock::build( $now ),
+			// Restauration (plan M4) : bloc de premier niveau, jamais dans `backup` (lu strictement).
+			'restore'           => RestoreBlock::build(),
 			// Ce que le serveur du site permet (extensions natives, limites, disque) et les volumes
 			// mesurés au plus une fois par jour en tâche de fond : jamais calculés ici.
 			'environment'       => SnapshotBlock::build( $now ),
@@ -510,6 +514,9 @@ final class SnapshotController {
 		}
 		if ( BackupSwitch::capability_available() ) {
 			$capabilities[] = BackupSwitch::CAPABILITY;
+		}
+		if ( RestoreSwitch::capability_available() ) {
+			$capabilities[] = RestoreSwitch::CAPABILITY;
 		}
 		if ( InstallFromUrlCommand::available() ) {
 			$capabilities[] = InstallFromUrlCommand::CAPABILITY;

@@ -122,6 +122,8 @@ final class Settings {
 			// IPv4 forcée vers l'hôte de stockage des sauvegardes (incident IPv6 du 25/09), pour la
 			// seule durée de l'envoi d'une partie. Dormant par défaut.
 			'force_ipv4_to_storage'   => false,
+			// Restauration d'un site depuis G2RD WP Manager (plan M4, R-D9) : décochée par défaut, case distincte de celle des sauvegardes.
+			'restore_enabled'         => false,
 			// Installation d'une extension ou d'un thème par URL + SHA-256 : décochée par défaut ; seul
 			// le site l'allume (case des réglages du connecteur, cf. Install\InstallSwitch).
 			'install_from_url_enabled' => false,
@@ -157,7 +159,7 @@ final class Settings {
 		}
 		// Toute case à cocher déclarée dans defaults() doit figurer ici : une clé absente
 		// est jetée à chaque enregistrement (défaut de la 1.12.0-rc.3 sur l'option IPv4).
-		foreach ( [ 'heartbeat_enabled', 'events_enabled', 'remote_commands_enabled', 'force_ipv4_to_manager', 'allow_direct_login', 'php_errors_enabled', 'php_errors_log_tail', 'backup_enabled', 'force_ipv4_to_storage', 'install_from_url_enabled' ] as $flag ) {
+		foreach ( [ 'heartbeat_enabled', 'events_enabled', 'remote_commands_enabled', 'force_ipv4_to_manager', 'allow_direct_login', 'php_errors_enabled', 'php_errors_log_tail', 'backup_enabled', 'force_ipv4_to_storage', 'restore_enabled', 'install_from_url_enabled' ] as $flag ) {
 			if ( isset( $value[ $flag ] ) ) {
 				$clean[ $flag ] = (bool) $value[ $flag ];
 			}

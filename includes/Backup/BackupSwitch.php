@@ -31,7 +31,7 @@ final class BackupSwitch {
 	public const CAPABILITY = 'encrypted_backup';
 
 	/** Réglages des sauvegardes, sans effet hors du site principal d'un réseau. */
-	public const NETWORK_SETTINGS = [ 'backup_enabled', 'force_ipv4_to_storage' ];
+	public const NETWORK_SETTINGS = [ 'backup_enabled', 'force_ipv4_to_storage', 'restore_enabled' ];
 
 	public static function disabled_by_constant(): bool {
 		return defined( self::DISABLE_CONSTANT ) && (bool) constant( self::DISABLE_CONSTANT );
