@@ -92,7 +92,7 @@ final class BackupJob {
 	private const EXCLUDED_OPTIONS = [ BackupState::OPTION, UpdateWitness::OPTION, SiteKeyStore::OPTION, SigningKey::OPTION ];
 
 	/** Dossiers d'autres sauvegardes et de caches, relatifs à la racine (filtre g2rd_connector_backup_excludes). */
-	private const DEFAULT_EXCLUDES = [ 'wp-content/cache', 'wp-content/upgrade', 'wp-content/updraft', 'wp-content/ai1wm-backups', 'wp-content/backups-dup-pro', 'wp-content/backups-dup-lite', 'wp-content/wpvividbackups', 'wp-content/g2rd-snapshots' ];
+	public const DEFAULT_EXCLUDES = [ 'wp-content/cache', 'wp-content/upgrade', 'wp-content/updraft', 'wp-content/ai1wm-backups', 'wp-content/backups-dup-pro', 'wp-content/backups-dup-lite', 'wp-content/wpvividbackups', 'wp-content/g2rd-snapshots' ];
 
 	private Sodium $sodium;
 

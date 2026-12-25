@@ -1,0 +1,56 @@
+<?php
+/**
+ * Chemins restaurables et exclusions (plan M4, R2-5, R-D10).
+ *
+ * @package G2RD\Connector
+ */
+
+declare(strict_types=1);
+
+namespace G2RD\Connector\Tests\Backup\Restore;
+
+use G2RD\Connector\Backup\Restore\RestoreExclusions;
+use G2RD\Connector\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class RestoreExclusionsTest extends TestCase {
+
+	/** @return iterable<string, array{string, string}> */
+	public static function chemins(): iterable {
+		yield 'fichier ordinaire' => [ 'wp-content/themes/t/style.css', 'restore' ];
+		yield 'connecteur' => [ 'wp-content/plugins/g2rd-connector/g2rd-connector.php', 'excluded' ];
+		yield 'dossier du connecteur lui-même' => [ 'wp-content/plugins/g2rd-connector', 'excluded' ];
+		yield 'wp-config' => [ 'wp-config.php', 'excluded' ];
+		yield 'maintenance' => [ '.maintenance', 'excluded' ];
+		yield 'garde de bascule' => [ 'wp-content/mu-plugins/000-g2rd-restore-guard.php', 'excluded' ];
+		yield 'autre mu-plugin' => [ 'wp-content/mu-plugins/autre.php', 'restore' ];
+		yield 'instantanés' => [ 'wp-content/g2rd-snapshots/x', 'excluded' ];
+		yield 'dossier de travail' => [ 'wp-content/g2rd-backups/job/seg-1.part', 'excluded' ];
+		yield 'cache' => [ 'wp-content/cache/page.html', 'excluded' ];
+		yield 'remontée' => [ 'wp-content/../../etc/passwd', 'refused' ];
+		yield 'point seul' => [ 'wp-content/./x.php', 'refused' ];
+		yield 'absolu' => [ '/etc/passwd', 'refused' ];
+		yield 'antislash' => [ 'wp-content\\x.php', 'refused' ];
+		yield 'deux-points' => [ 'C:/x.php', 'refused' ];
+		yield 'octet nul' => [ "a\0.php", 'refused' ];
+		yield 'composant vide' => [ 'a//b', 'refused' ];
+		yield 'vide' => [ '', 'refused' ];
+		yield 'trop long' => [ 'a/' . str_repeat( 'b', 4100 ), 'refused' ];
+		yield 'préfixe trompeur' => [ 'wp-content/plugins/g2rd-connector-evil/x.php', 'restore' ];
+		yield 'casse du connecteur' => [ 'wp-content/plugins/G2RD-Connector/x.php', 'excluded' ];
+		yield 'casse de wp-config' => [ 'WP-Config.php', 'excluded' ];
+	}
+
+	#[DataProvider( 'chemins' )]
+	public function test_verdict( string $path, string $verdict ): void {
+		$rules = new RestoreExclusions( 'wp-content/plugins/g2rd-connector', 'wp-content/g2rd-backups' );
+
+		self::assertSame( $verdict, $rules->verdict( $path ) );
+	}
+
+	public function test_dossier_de_travail_hors_abspath_ignore(): void {
+		$rules = new RestoreExclusions( 'wp-content/plugins/g2rd-connector', null );
+
+		self::assertSame( 'restore', $rules->verdict( 'wp-content/g2rd-backups/x' ) );
+	}
+}
