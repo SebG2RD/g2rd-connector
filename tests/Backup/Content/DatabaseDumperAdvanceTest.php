@@ -7,6 +7,7 @@ namespace G2RD\Connector\Tests\Backup\Content;
 use Brain\Monkey\Functions;
 use G2RD\Connector\Backup\Commands\BackupRefused;
 use G2RD\Connector\Backup\Content\DatabaseDumper;
+use G2RD\Connector\Backup\Restore\DumpStatements;
 use G2RD\Connector\Tests\TestCase;
 
 /**
@@ -503,6 +504,78 @@ final class DatabaseDumperAdvanceTest extends TestCase {
 			self::assertSame( BackupRefused::DB_READ_FAILED, $refus->reason_code() );
 			self::assertStringContainsString( '« wp_postmeta »', $refus->getMessage() );
 		}
+	}
+
+	/**
+	 * Lecteur de la restauration = écrivain du dump (plan M4, R2-6) : le dump réel de l'écrivain
+	 * (en un coup, comme repris par lots), avec les `rows` et `create_sha256` qu'il rend pour le
+	 * manifeste, est admis tel quel par DumpStatements, quel que soit le découpage en morceaux.
+	 */
+	public function test_le_dump_de_l_ecrivain_est_admis_par_le_lecteur_de_la_restauration(): void {
+		foreach ( [ static fn (): bool => false, static fn (): bool => true ] as $stop ) {
+			[ $sql, $tables ] = $this->tout( $stop );
+			// Le faux wpdb rend un SHOW CREATE TABLE sans moteur, que le vrai serveur indique toujours : on l'ajoute au dump et à l'empreinte du manifeste.
+			$manifeste = [];
+			$sql       = (string) preg_replace_callback(
+				'/^CREATE TABLE `(\w+)` (\([^;]*\));$/m',
+				static function ( array $m ) use ( &$manifeste ): string {
+					$create                = 'CREATE TABLE `' . $m[1] . '` ' . $m[2] . ' ENGINE=InnoDB';
+					$manifeste[ $m[1] ]    = [
+						'rows'          => 0,
+						'create_sha256' => hash( 'sha256', $create ),
+					];
+					return $create . ';';
+				},
+				$sql
+			);
+			foreach ( $tables as $table ) {
+				$manifeste[ $table['name'] ]['rows'] = $table['rows'];
+			}
+			foreach ( [ 1, 13, 4096, strlen( $sql ) ] as $morceau ) {
+				$vus  = [];
+				$lect = new DumpStatements(
+					'wp_',
+					'utf8mb4',
+					$manifeste,
+					static function ( string $instruction, string $genre ) use ( &$vus ): void {
+						$vus[] = $genre;
+					}
+				);
+				foreach ( str_split( $sql, $morceau ) as $partie ) {
+					$lect->push( $partie );
+				}
+				$fin = $lect->finish();
+
+				self::assertSame( array_column( $tables, 'rows', 'name' ), $fin['tables'], 'morceaux de ' . $morceau );
+				self::assertSame( [ 'set_names', 'set_time_zone', 'fk_off' ], array_slice( $vus, 0, 3 ) );
+				self::assertSame( 'fk_on', end( $vus ) );
+			}
+		}
+	}
+
+	public function test_le_dump_cp932_de_l_ecrivain_est_refuse_par_le_lecteur_a_cause_des_octets_hauts(): void {
+		// Limite écrite du plan (M3) : en jeu hexadécimal, aucun octet >= 0x80 dans une instruction.
+		$this->wpdb->charset          = 'cp932';
+		$this->wpdb->session          = [ 'cp932', 'cp932', 'cp932' ];
+		$table                        = "wp_\x83\x60";
+		$this->wpdb->tables[ $table ] = [
+			'columns' => [ 'id' => 'bigint(20)' ],
+			'pk'      => [ 'id' ],
+			'rows'    => [ [ 'id' => '1' ] ],
+		];
+		[ $sql, $tables ] = $this->dump( [ 'wp_options', $table ], static fn (): bool => false );
+		$manifeste        = [];
+		foreach ( $tables as $t ) {
+			$manifeste[ $t['name'] ] = [
+				'rows'          => $t['rows'],
+				'create_sha256' => $t['create_sha256'],
+			];
+		}
+		$lect = new DumpStatements( 'wp_', 'cp932', $manifeste, static function (): void {} );
+
+		$this->expectException( \G2RD\Connector\Backup\Restore\RestoreRefused::class );
+		$lect->push( $sql );
+		$lect->finish();
 	}
 
 	public function test_cp932_bout_en_bout(): void {

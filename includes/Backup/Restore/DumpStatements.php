@@ -436,8 +436,9 @@ final class DumpStatements {
 			return $this->hex ? ( 0 === substr_compare( $s, "''", $i, 2 ) ? $i + 2 : $this->refuse() ) : $this->quoted_end( $s, $i );
 		}
 		if ( '_' === $c ) {
-			$i += 1 + strspn( $s, self::CHARSET_CHARS, $i + 1 );
-			if ( 0 !== substr_compare( $s, ' 0x', $i, 3 ) ) {
+			$name = strspn( $s, self::CHARSET_CHARS, $i + 1 );
+			$i   += 1 + $name;
+			if ( 0 === $name || 0 !== substr_compare( $s, ' 0x', $i, 3 ) ) {
 				$this->refuse();
 			}
 			$i += 1;

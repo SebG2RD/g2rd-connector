@@ -86,6 +86,7 @@ final class DumpStatementsTest extends TestCase {
 		yield 'DROP suivi d\'un reste' => [ $head . "DROP TABLE IF EXISTS `wp_options` CASCADE;\n" . $fin ];
 		yield 'appel de fonction dans un INSERT' => [ $pre . "INSERT INTO `wp_options` (`option_id`) VALUES\n(LOAD_FILE('/etc/passwd'));\n" . $fin ];
 		yield 'sous-requête' => [ $pre . "INSERT INTO `wp_options` (`option_id`) VALUES\n((SELECT 1));\n" . $fin ];
+		yield 'introducteur sans nom de jeu' => [ $pre . "INSERT INTO `wp_options` (`option_id`) VALUES\n(_ 0x41);\n" . $fin ];
 		yield 'nombre nu' => [ $pre . "INSERT INTO `wp_options` (`option_id`) VALUES\n(1);\n" . $fin ];
 		yield 'valeur suivie d\'une expression' => [ $pre . "INSERT INTO `wp_options` (`option_id`) VALUES\n('1'+SLEEP(5));\n" . $fin ];
 		yield 'virgule finale' => [ $pre . "INSERT INTO `wp_options` (`option_id`) VALUES\n('1',);\n" . $fin ];
