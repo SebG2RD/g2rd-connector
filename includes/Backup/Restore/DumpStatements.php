@@ -1,0 +1,481 @@
+<?php
+/**
+ * Relecture du dump instruction par instruction sur une liste fermée (plan M4, D-M4-5) : rien n'est
+ * exécuté ici. Découpe sur `;\n` hors chaîne ('…', `\` échappe l'octet suivant) et hors identifiant
+ * (`…`, `` double) ; chaque instruction est classée (en-tête, DROP, CREATE, INSERT, fin) ou refusée.
+ * R2 compte ; R3 rejoue par le même lecteur, une instruction à la fois, jamais par multi_query.
+ *
+ * Les valeurs d'un INSERT sont lues à la main (strcspn, strspn), jamais par expression régulière :
+ * un INSERT de plusieurs Mio ferait échouer les limites de PCRE (retours en arrière, pile JIT) et
+ * refuserait à tort une sauvegarde saine.
+ *
+ * @package G2RD\Connector
+ */
+
+declare(strict_types=1);
+
+namespace G2RD\Connector\Backup\Restore;
+
+use G2RD\Connector\Backup\Content\DatabaseDumper;
+
+final class DumpStatements {
+
+	public const HEADER_LINE = "-- G2RD backup dump v1\n";
+
+	/** Plafond provisoire d'une instruction (R-D8, mesuré au banc R2-11). */
+	public const MAX_STATEMENT_BYTES = 67108864;
+
+	/** Jeux où `\` et `'` ne sont jamais le second octet d'un caractère (M3). Tout autre jeu hors HEX_CHARSETS est refusé. */
+	private const PLAIN_CHARSETS = [ 'utf8mb4', 'utf8mb3', 'utf8', 'latin1', 'ascii' ];
+
+	private const ENGINES = [ 'innodb', 'myisam', 'aria' ];
+
+	private const FORBIDDEN_IN_CREATE = [ 'select', 'directory', 'connection', 'union' ];
+
+	private const HEX_DIGITS = '0123456789abcdef';
+
+	private const CHARSET_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+	/** Jeu de HEX_CHARSETS : textes en hexadécimal, chaînes vides seules, aucun octet ≥ 0x80. */
+	private readonly bool $hex;
+
+	private string $buffer = '';
+
+	private bool $header = false;
+
+	private int $count = 0;
+
+	private bool $ended = false;
+
+	private bool $in_quote = false;
+
+	private bool $in_ident = false;
+
+	private bool $escape = false;
+
+	/** Prochain octet du tampon à lire pour y chercher la fin d'une instruction. */
+	private int $scan = 0;
+
+	private ?string $dropped = null;
+
+	/** @var array<string, int> Lignes vues par table créée. */
+	private array $tables = [];
+
+	private bool $foreign_keys = false;
+
+	/**
+	 * @param string                                                  $prefix          Préfixe de tables du site.
+	 * @param string                                                  $charset         Jeu de caractères du manifeste (`db_charset`).
+	 * @param array<string, array{rows: int, create_sha256: string}> $manifest_tables Tables du manifeste (noms en octets).
+	 * @param \Closure( string, string, string|null ): void           $sink            Reçoit chaque instruction admise.
+	 * @throws RestoreRefused DUMP_REFUSED si le jeu n'est pas sur la liste fermée (M3).
+	 */
+	public function __construct(
+		private readonly string $prefix,
+		private readonly string $charset,
+		private readonly array $manifest_tables,
+		private readonly \Closure $sink
+	) {
+		$this->hex = in_array( $charset, DatabaseDumper::HEX_CHARSETS, true );
+		if ( ! $this->hex && ! in_array( $charset, self::PLAIN_CHARSETS, true ) ) {
+			$this->refuse();
+		}
+	}
+
+	/**
+	 * Ajoute des octets du dump ; chaque instruction complète est classée puis remise au `sink`.
+	 *
+	 * @param string $bytes Octets suivants du dump.
+	 * @throws RestoreRefused DUMP_REFUSED.
+	 */
+	public function push( string $bytes ): void {
+		$this->buffer .= $bytes;
+		if ( ! $this->header ) {
+			if ( strlen( $this->buffer ) < strlen( self::HEADER_LINE ) ) {
+				if ( ! str_starts_with( self::HEADER_LINE, $this->buffer ) ) {
+					$this->refuse();
+				}
+				return;
+			}
+			if ( ! str_starts_with( $this->buffer, self::HEADER_LINE ) ) {
+				$this->refuse();
+			}
+			$this->buffer = (string) substr( $this->buffer, strlen( self::HEADER_LINE ) );
+			$this->header = true;
+		}
+		$start = 0;
+		$end = $this->next_end( $start );
+		while ( null !== $end ) {
+			$this->accept( (string) substr( $this->buffer, $start, $end - $start ) );
+			$start      = $end + 2;
+			$this->scan = $start;
+			$end        = $this->next_end( $start );
+		}
+		if ( $start > 0 ) {
+			$this->buffer = (string) substr( $this->buffer, $start );
+			$this->scan  -= $start;
+		}
+		if ( strlen( $this->buffer ) > self::MAX_STATEMENT_BYTES ) {
+			$this->refuse();
+		}
+	}
+
+	/**
+	 * Fin du dump : tout a été lu, chaque table du manifeste a été créée et remplie du bon nombre de lignes.
+	 *
+	 * @return array{tables: array<string, int>, foreign_keys: bool}
+	 * @throws RestoreRefused DUMP_REFUSED.
+	 */
+	public function finish(): array {
+		if ( ! $this->ended || '' !== $this->buffer || $this->in_quote || $this->in_ident ) {
+			$this->refuse();
+		}
+		foreach ( $this->manifest_tables as $name => $expected ) {
+			if ( ( $this->tables[ $name ] ?? -1 ) !== $expected['rows'] ) {
+				$this->refuse();
+			}
+		}
+		if ( count( $this->tables ) !== count( $this->manifest_tables ) ) {
+			$this->refuse();
+		}
+
+		return [
+			'tables'       => $this->tables,
+			'foreign_keys' => $this->foreign_keys,
+		];
+	}
+
+	/**
+	 * Position du prochain `;` suivi de `\n` hors chaîne et hors identifiant, à partir de $this->scan ;
+	 * null s'il faut d'autres octets.
+	 *
+	 * @param int $start Début de l'instruction en cours dans le tampon.
+	 */
+	private function next_end( int $start ): ?int {
+		$length = strlen( $this->buffer );
+		for ( $i = max( $this->scan, $start ); $i < $length; $i++ ) {
+			$c = $this->buffer[ $i ];
+			if ( $this->escape ) {
+				$this->escape = false;
+			} elseif ( $this->in_quote ) {
+				if ( '\\' === $c ) {
+					$this->escape = true;
+				} elseif ( "'" === $c ) {
+					$this->in_quote = false;
+				}
+			} elseif ( $this->in_ident ) {
+				if ( '`' === $c ) {
+					$this->in_ident = false;
+				}
+			} elseif ( "'" === $c ) {
+				$this->in_quote = true;
+			} elseif ( '`' === $c ) {
+				$this->in_ident = true;
+			} elseif ( ';' === $c ) {
+				if ( $i + 1 === $length ) {
+					$this->scan = $i; // `\n` pas encore reçu : relire ce `;` au prochain morceau.
+					return null;
+				}
+				if ( "\n" === $this->buffer[ $i + 1 ] ) {
+					return $i;
+				}
+			}
+		}
+		$this->scan = $length;
+
+		return null;
+	}
+
+	/**
+	 * Classe une instruction complète (sans son `;`) ou la refuse.
+	 *
+	 * @param string $s Instruction.
+	 */
+	private function accept( string $s ): void {
+		// Jeu hexadécimal : un octet haut est la seule voie d'un décalage de découpe ; il est refusé avant tout classement (M3).
+		if ( $this->ended || ( $this->hex && 1 === preg_match( '/[\x80-\xff]/', $s ) ) ) {
+			$this->refuse();
+		}
+		$n     = $this->count++;
+		$fixed = [
+			'/*!40101 SET NAMES ' . $this->charset . ' */',
+			"/*!40103 SET TIME_ZONE='+00:00' */",
+			'SET FOREIGN_KEY_CHECKS=0',
+		];
+		if ( $n < 3 ) {
+			if ( $s !== $fixed[ $n ] ) {
+				$this->refuse();
+			}
+			( $this->sink )( $s, [ 'set_names', 'set_time_zone', 'fk_off' ][ $n ], null );
+			return;
+		}
+		if ( 'SET FOREIGN_KEY_CHECKS=1' === $s ) {
+			$this->ended = true;
+			( $this->sink )( $s, 'fk_on', null );
+			return;
+		}
+		if ( str_starts_with( $s, 'DROP TABLE IF EXISTS `' ) ) {
+			$at    = strlen( 'DROP TABLE IF EXISTS ' );
+			$table = $this->ident( $s, $at );
+			if ( strlen( $s ) !== $at ) {
+				$this->refuse();
+			}
+			$this->dropped = $table;
+			( $this->sink )( $s, 'drop', $table );
+			return;
+		}
+		if ( str_starts_with( $s, 'CREATE TABLE `' ) ) {
+			$at       = strlen( 'CREATE TABLE ' );
+			$table    = $this->ident( $s, $at );
+			$expected = $this->manifest_tables[ $table ] ?? null;
+			if ( $table !== $this->dropped || isset( $this->tables[ $table ] ) || null === $expected || ! hash_equals( $expected['create_sha256'], hash( 'sha256', $s ) ) ) {
+				$this->refuse();
+			}
+			$this->check_create( $s );
+			$this->tables[ $table ] = 0;
+			$this->dropped          = null;
+			( $this->sink )( $s, 'create', $table );
+			return;
+		}
+		if ( str_starts_with( $s, 'INSERT INTO `' ) ) {
+			$at    = strlen( 'INSERT INTO ' );
+			$table = $this->ident( $s, $at );
+			if ( ! isset( $this->tables[ $table ] ) ) {
+				$this->refuse();
+			}
+			$this->tables[ $table ] += $this->rows( $s, $at );
+			( $this->sink )( $s, 'insert', $table );
+			return;
+		}
+		$this->refuse();
+	}
+
+	/**
+	 * Nom de l'identifiant entre accents graves commençant en $at (le préfixe du site est exigé) ;
+	 * $at avance après l'accent grave fermant.
+	 *
+	 * @param string $s  Instruction.
+	 * @param int    $at Position de l'accent grave ouvrant ; position suivant l'identifiant au retour.
+	 */
+	private function ident( string $s, int &$at ): string {
+		$name = '';
+		$i    = $at + 1;
+		$len  = strlen( $s );
+		while ( $i < $len ) {
+			if ( '`' === $s[ $i ] ) {
+				if ( $i + 1 < $len && '`' === $s[ $i + 1 ] ) {
+					$name .= '`';
+					$i    += 2;
+					continue;
+				}
+				break;
+			}
+			$name .= $s[ $i++ ];
+		}
+		if ( $i >= $len || '' === $name ) {
+			$this->refuse();
+		}
+		$at = $i + 1;
+
+		return $this->prefixed( $name );
+	}
+
+	/**
+	 * Nom d'une table du site : il commence par le préfixe.
+	 *
+	 * @param string $name Nom lu.
+	 */
+	private function prefixed( string $name ): string {
+		if ( ! str_starts_with( $name, $this->prefix ) ) {
+			$this->refuse();
+		}
+
+		return $name;
+	}
+
+	/**
+	 * Le CREATE ne contient, hors chaînes et identifiants, ni sous-requête, ni répertoire, ni
+	 * connexion distante, ni commentaire ; moteur sur la liste fermée ; clés étrangères relevées.
+	 *
+	 * @param string $s Instruction CREATE TABLE.
+	 */
+	private function check_create( string $s ): void {
+		$bare = strtolower( self::outside_literals( $s ) );
+		if ( str_contains( $bare, '/*' ) || str_contains( $bare, '--' ) || str_contains( $bare, '#' ) ) {
+			$this->refuse();
+		}
+		foreach ( self::FORBIDDEN_IN_CREATE as $word ) {
+			if ( 1 === preg_match( '/\b' . $word . '\b/', $bare ) ) {
+				$this->refuse();
+			}
+		}
+		if ( 1 !== preg_match_all( '/\bengine=([a-z]+)\b/', $bare, $m ) || ! in_array( $m[1][0], self::ENGINES, true ) ) {
+			$this->refuse();
+		}
+		if ( 1 === preg_match( '/\bforeign\s+key\b/', $bare ) ) {
+			$this->foreign_keys = true;
+		}
+	}
+
+	/**
+	 * Texte hors chaînes et hors identifiants, ceux-ci remplacés par une espace. Quantificateurs
+	 * possessifs : aucun retour en arrière.
+	 *
+	 * @param string $s Instruction (un CREATE : petit).
+	 */
+	private static function outside_literals( string $s ): string {
+		return (string) preg_replace( [ "/'(?:[^'\\\\]++|\\\\.)*+'/s", '/`(?:[^`]++|``)*+`/s' ], ' ', $s );
+	}
+
+	/**
+	 * Nombre de lignes d'un « INSERT INTO `t` (`c`,…) VALUES\n(…),\n(…) » dont $at est la position
+	 * après le nom de la table ; chaque valeur est contrôlée. Colonnes vides : « () VALUES\n(),\n() ».
+	 *
+	 * @param string $s  Instruction INSERT.
+	 * @param int    $at Position après l'identifiant de la table.
+	 */
+	private function rows( string $s, int $at ): int {
+		$len = strlen( $s );
+		$i   = $at;
+		if ( ' ' !== ( $s[ $i ] ?? '' ) || '(' !== ( $s[ $i + 1 ] ?? '' ) ) {
+			$this->refuse();
+		}
+		$i    += 2;
+		$empty = ')' === ( $s[ $i ] ?? '' );
+		if ( $empty ) {
+			++$i;
+		} else {
+			do {
+				if ( '`' !== ( $s[ $i ] ?? '' ) ) {
+					$this->refuse();
+				}
+				$this->ident_skip( $s, $i );
+				$next = $s[ $i++ ] ?? '';
+			} while ( ',' === $next );
+			if ( ')' !== $next ) {
+				$this->refuse();
+			}
+		}
+		if ( 0 !== substr_compare( $s, " VALUES\n", $i, 8 ) ) {
+			$this->refuse();
+		}
+		$i   += 8;
+		$rows = 0;
+		while ( true ) {
+			if ( '(' !== ( $s[ $i ] ?? '' ) ) {
+				$this->refuse();
+			}
+			++$i;
+			if ( $empty ) {
+				if ( ')' !== ( $s[ $i ] ?? '' ) ) {
+					$this->refuse();
+				}
+				++$i;
+			} else {
+				do {
+					$i    = $this->value( $s, $i );
+					$next = $s[ $i++ ] ?? '';
+				} while ( ',' === $next );
+				if ( ')' !== $next ) {
+					$this->refuse();
+				}
+			}
+			++$rows;
+			if ( $i === $len ) {
+				return $rows;
+			}
+			if ( 0 !== substr_compare( $s, ",\n", $i, 2 ) ) {
+				$this->refuse();
+			}
+			$i += 2;
+		}
+	}
+
+	/**
+	 * Avance $i après l'identifiant entre accents graves qui commence en $i (la colonne : aucun préfixe exigé).
+	 *
+	 * @param string $s Instruction.
+	 * @param int    $i Position de l'accent grave ouvrant ; position suivant l'identifiant au retour.
+	 */
+	private function ident_skip( string $s, int &$i ): void {
+		$len = strlen( $s );
+		++$i;
+		$empty = true;
+		while ( $i < $len ) {
+			if ( '`' === $s[ $i ] ) {
+				if ( $i + 1 < $len && '`' === $s[ $i + 1 ] ) {
+					$i    += 2;
+					$empty = false;
+					continue;
+				}
+				if ( $empty ) {
+					$this->refuse();
+				}
+				++$i;
+				return;
+			}
+			$empty = false;
+			++$i;
+		}
+		$this->refuse();
+	}
+
+	/**
+	 * Valeur d'un INSERT à la position $i : NULL, chaîne entre apostrophes (vide seulement en jeu
+	 * hexadécimal), 0x…, ou _<jeu> 0x… ; rend la position qui suit.
+	 *
+	 * @param string $s Instruction.
+	 * @param int    $i Position du premier octet de la valeur.
+	 */
+	private function value( string $s, int $i ): int {
+		$c = $s[ $i ] ?? '';
+		if ( 'N' === $c ) {
+			return 0 === substr_compare( $s, 'NULL', $i, 4 ) ? $i + 4 : $this->refuse();
+		}
+		if ( "'" === $c ) {
+			return $this->hex ? ( 0 === substr_compare( $s, "''", $i, 2 ) ? $i + 2 : $this->refuse() ) : $this->quoted_end( $s, $i );
+		}
+		if ( '_' === $c ) {
+			$i += 1 + strspn( $s, self::CHARSET_CHARS, $i + 1 );
+			if ( 0 !== substr_compare( $s, ' 0x', $i, 3 ) ) {
+				$this->refuse();
+			}
+			$i += 1;
+			$c  = '0';
+		}
+		if ( '0' === $c && 0 === substr_compare( $s, '0x', $i, 2 ) ) {
+			$digits = strspn( $s, self::HEX_DIGITS, $i + 2 );
+
+			return $digits > 0 ? $i + 2 + $digits : $this->refuse();
+		}
+
+		$this->refuse();
+	}
+
+	/**
+	 * Position qui suit la chaîne entre apostrophes commençant en $i : `\` échappe l'octet suivant.
+	 *
+	 * @param string $s Instruction.
+	 * @param int    $i Position de l'apostrophe ouvrante.
+	 */
+	private function quoted_end( string $s, int $i ): int {
+		$len = strlen( $s );
+		$j   = $i + 1;
+		while ( $j < $len ) {
+			$j += strcspn( $s, "'\\", $j );
+			if ( $j >= $len ) {
+				break;
+			}
+			if ( "'" === $s[ $j ] ) {
+				return $j + 1;
+			}
+			$j += 2;
+		}
+
+		$this->refuse();
+	}
+
+	private function refuse(): never {
+		throw new RestoreRefused( RestoreRefused::DUMP_REFUSED ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+	}
+}

@@ -96,7 +96,7 @@ final class DatabaseDumper {
 	];
 
 	/** Jeux où 0x5C et 0x60 peuvent être le second octet d'un caractère (docs/backup-payload.md § 4). */
-	private const HEX_CHARSETS = [ 'big5', 'cp932', 'gbk', 'sjis', 'gb18030' ];
+	public const HEX_CHARSETS = [ 'big5', 'cp932', 'gbk', 'sjis', 'gb18030' ];
 
 	/**
 	 * Forme des caractères de ces jeux (tableau du § 4, tables ismbchar de MySQL) :
