@@ -27,7 +27,11 @@ final class AucunBranchementTest extends TestCase {
 	private const DOSSIER_UPLOAD = 'includes/Backup/Upload/';
 
 	/** Phase 4 : seul appelant permis de l'envoi par parties hors de son dossier (plan de la phase 4, tâche 28). */
-	private const APPELANTS_PERMIS = [ 'includes/Backup/Run/BackupJob.php' ];
+	private const APPELANTS_PERMIS = [
+		'includes/Backup/Run/BackupJob.php',
+		// Restauration (plan M4, R2-4) : même crochet IPv4, même contrôle d'adresse, pour lire un segment.
+		'includes/Backup/Restore/SegmentDownloader.php',
+	];
 
 	/** Réglages par défaut d'origin/main : ni clé ajoutée, ni valeur changée. */
 	private const REGLAGES_D_ORIGINE = [
