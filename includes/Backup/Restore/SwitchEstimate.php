@@ -37,9 +37,11 @@ final class SwitchEstimate {
 	public static function measure_hash_bytes_per_ms(): float {
 		$data  = str_repeat( "\x5a", 8388608 );
 		$start = hrtime( true );
-		hash( 'sha256', $data );
+		$digest = hash( 'sha256', $data );
+		$ms     = ( hrtime( true ) - $start ) / 1000000;
+		unset( $digest ); // seul le temps compte.
 
-		return 8388608 / max( 1, ( hrtime( true ) - $start ) / 1000000 );
+		return 8388608 / max( 1.0, $ms );
 	}
 
 	/** Moitié de max_execution_time s'il est borné, sans dépasser MAX_BUDGET_MS. */
@@ -59,7 +61,7 @@ final class SwitchEstimate {
 			$a = $dir . '/probe-' . $i . '-a';
 			$b = $dir . '/probe-' . $i . '-b';
 			$h = WorkDir::open_private( $a, 'xb' );
-			if ( false === $h ) {
+			if ( null === $h ) {
 				throw new RestoreRefused( RestoreRefused::DISK_LOW ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			}
 			fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
