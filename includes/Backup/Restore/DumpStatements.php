@@ -209,6 +209,10 @@ final class DumpStatements {
 			( $this->sink )( $s, [ 'set_names', 'set_time_zone', 'fk_off' ][ $n ], null );
 			return;
 		}
+		// Un DROP n'est jamais seul : l'écrivain le fait suivre du CREATE de la même table (contrôlé plus bas).
+		if ( null !== $this->dropped && ! str_starts_with( $s, 'CREATE TABLE `' ) ) {
+			$this->refuse();
+		}
 		if ( 'SET FOREIGN_KEY_CHECKS=1' === $s ) {
 			$this->ended = true;
 			( $this->sink )( $s, 'fk_on', null );
@@ -217,7 +221,8 @@ final class DumpStatements {
 		if ( str_starts_with( $s, 'DROP TABLE IF EXISTS `' ) ) {
 			$at    = strlen( 'DROP TABLE IF EXISTS ' );
 			$table = $this->ident( $s, $at );
-			if ( strlen( $s ) !== $at ) {
+			// Seule une table du manifeste pas encore créée : ni une autre table du préfixe, ni une table déjà remplie.
+			if ( strlen( $s ) !== $at || ! isset( $this->manifest_tables[ $table ] ) || isset( $this->tables[ $table ] ) ) {
 				$this->refuse();
 			}
 			$this->dropped = $table;

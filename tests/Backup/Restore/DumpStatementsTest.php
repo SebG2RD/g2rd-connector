@@ -154,6 +154,48 @@ final class DumpStatementsTest extends TestCase {
 		self::assertSame( [ 'wp_options' => 0 ], $this->lire( $this->dump( $this->table( $create ) ), 7, $create, 0 )['tables'] );
 	}
 
+	/**
+	 * DROP hors de la paire DROP + CREATE de l'écrivain : jamais remis au `sink`.
+	 *
+	 * @return iterable<string, array{string}>
+	 */
+	public static function drops_refuses(): iterable {
+		$paire = "DROP TABLE IF EXISTS `wp_options`;\n" . self::CREATE . ";\n";
+		yield 'table hors manifeste' => [ "DROP TABLE IF EXISTS `wp_shop_options`;\n" . $paire ];
+		yield 'table déjà créée' => [ $paire . "DROP TABLE IF EXISTS `wp_options`;\n" ];
+		yield 'deux DROP de suite' => [ "DROP TABLE IF EXISTS `wp_options`;\n" . $paire ];
+		yield 'DROP sans CREATE avant la fin' => [ "DROP TABLE IF EXISTS `wp_options`;\n" ];
+	}
+
+	#[DataProvider( 'drops_refuses' )]
+	public function test_drop_hors_paire_refuse_avant_le_sink( string $middle ): void {
+		$vus  = [];
+		$lect = new DumpStatements(
+			'wp_',
+			'utf8mb4',
+			[
+				'wp_options' => [
+					'rows'          => 0,
+					'create_sha256' => hash( 'sha256', self::CREATE ),
+				],
+			],
+			static function ( string $statement, string $kind, ?string $table ) use ( &$vus ): void {
+				$vus[] = $kind . ':' . $table;
+			}
+		);
+		try {
+			$lect->push( $this->dump( $middle ) );
+			$lect->finish();
+			self::fail( 'Refus attendu' );
+		} catch ( RestoreRefused $e ) {
+			self::assertSame( RestoreRefused::DUMP_REFUSED, $e->reason_code() );
+		}
+		// Au plus le DROP de la paire légitime ; ni l'autre table, ni un second DROP, ni la fin.
+		self::assertLessThanOrEqual( 1, count( array_keys( $vus, 'drop:wp_options', true ) ) );
+		self::assertNotContains( 'drop:wp_shop_options', $vus );
+		self::assertNotContains( 'fk_on:', $vus );
+	}
+
 	public function test_create_modifie_par_rapport_au_manifeste(): void {
 		$this->expectException( RestoreRefused::class );
 		$this->lire( $this->dump( $this->table( str_replace( '191', '255', self::CREATE ) ) . $this->insert() ) );
