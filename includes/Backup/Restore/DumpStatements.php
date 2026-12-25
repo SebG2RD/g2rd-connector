@@ -193,7 +193,7 @@ final class DumpStatements {
 	 */
 	private function accept( string $s ): void {
 		// Jeu hexadécimal : un octet haut est la seule voie d'un décalage de découpe ; il est refusé avant tout classement (M3).
-		if ( $this->ended || ( $this->hex && 1 === preg_match( '/[\x80-\xff]/', $s ) ) ) {
+		if ( $this->ended || ( $this->hex && 0 !== preg_match( '/[\x80-\xff]/', $s ) ) ) {
 			$this->refuse();
 		}
 		$n     = $this->count++;
@@ -231,7 +231,7 @@ final class DumpStatements {
 			if ( $table !== $this->dropped || isset( $this->tables[ $table ] ) || null === $expected || ! hash_equals( $expected['create_sha256'], hash( 'sha256', $s ) ) ) {
 				$this->refuse();
 			}
-			$this->check_create( $s );
+			$this->check_create( $s, $at );
 			$this->tables[ $table ] = 0;
 			$this->dropped          = null;
 			( $this->sink )( $s, 'create', $table );
@@ -294,37 +294,52 @@ final class DumpStatements {
 	}
 
 	/**
-	 * Le CREATE ne contient, hors chaînes et identifiants, ni sous-requête, ni répertoire, ni
-	 * connexion distante, ni commentaire ; moteur sur la liste fermée ; clés étrangères relevées.
+	 * Le CREATE est « CREATE TABLE `t` (… » et ne contient, hors chaînes et identifiants, ni
+	 * sous-requête, ni répertoire, ni connexion distante, ni commentaire, ni guillemet, ni
+	 * point-virgule ; chaque moteur nommé est sur la liste fermée ; clés étrangères relevées.
+	 * Un échec de PCRE refuse, jamais n'admet.
 	 *
-	 * @param string $s Instruction CREATE TABLE.
+	 * @param string $s  Instruction CREATE TABLE.
+	 * @param int    $at Position après l'identifiant de la table.
 	 */
-	private function check_create( string $s ): void {
+	private function check_create( string $s, int $at ): void {
+		// ` (` exigé : ni `t`.`autre_base`, ni LIKE, ni AS.
 		$bare = strtolower( self::outside_literals( $s ) );
-		if ( str_contains( $bare, '/*' ) || str_contains( $bare, '--' ) || str_contains( $bare, '#' ) ) {
+		if ( ' (' !== substr( $s, $at, 2 ) || strlen( $bare ) !== strcspn( $bare, "'`\";#" ) || str_contains( $bare, '/*' ) || str_contains( $bare, '--' ) ) {
 			$this->refuse();
 		}
 		foreach ( self::FORBIDDEN_IN_CREATE as $word ) {
-			if ( 1 === preg_match( '/\b' . $word . '\b/', $bare ) ) {
+			if ( 0 !== preg_match( '/\b' . $word . '\b/', $bare ) ) {
 				$this->refuse();
 			}
 		}
 		if ( 1 !== preg_match_all( '/\bengine=([a-z]+)\b/', $bare, $m ) || ! in_array( $m[1][0], self::ENGINES, true ) ) {
 			$this->refuse();
 		}
-		if ( 1 === preg_match( '/\bforeign\s+key\b/', $bare ) ) {
+		// Tout autre `ENGINE` (`=` facultatif, espaces, partitions) nomme aussi un moteur de la liste : MySQL garde le dernier.
+		if ( false === preg_match_all( '/\bengine\b\s*+(=?)\s*+([a-z0-9_]*+)/', $bare, $all, PREG_SET_ORDER ) ) {
+			$this->refuse();
+		}
+		foreach ( $all as $engine ) {
+			if ( '=' !== $engine[1] || ! in_array( $engine[2], self::ENGINES, true ) ) {
+				$this->refuse();
+			}
+		}
+		if ( 0 !== preg_match( '/\bforeign\s+key\b/', $bare ) ) {
 			$this->foreign_keys = true;
 		}
 	}
 
 	/**
-	 * Texte hors chaînes et hors identifiants, ceux-ci remplacés par une espace. Quantificateurs
-	 * possessifs : aucun retour en arrière.
+	 * Texte hors chaînes et hors identifiants, ceux-ci remplacés par une espace, en une seule passe :
+	 * le premier délimiteur rencontré l'emporte, comme dans MySQL (une apostrophe dans `a'` ne
+	 * commence pas de chaîne). Quantificateurs possessifs : aucun retour en arrière. Un échec de PCRE
+	 * rend '' : aucun moteur, refus.
 	 *
 	 * @param string $s Instruction (un CREATE : petit).
 	 */
 	private static function outside_literals( string $s ): string {
-		return (string) preg_replace( [ "/'(?:[^'\\\\]++|\\\\.)*+'/s", '/`(?:[^`]++|``)*+`/s' ], ' ', $s );
+		return (string) preg_replace( "/'(?:[^'\\\\]++|\\\\.)*+'|`(?:[^`]++|``)*+`/s", ' ', $s );
 	}
 
 	/**

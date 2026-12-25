@@ -115,6 +115,45 @@ final class DumpStatementsTest extends TestCase {
 		}
 	}
 
+	/**
+	 * CREATE piégés dont le manifeste porte la bonne empreinte : le manifeste est dans le même domaine
+	 * de confiance que le dump, seule check_create() les arrête (revue de sécurité R2-6).
+	 *
+	 * @return iterable<string, array{string}>
+	 */
+	public static function create_pieges(): iterable {
+		$debut = "CREATE TABLE `wp_options` (\n  `a` int\n)";
+		yield 'apostrophe dans un identifiant qui cache DATA DIRECTORY' => [ "CREATE TABLE `wp_options` (\n  `a'` int\n) DATA DIRECTORY='/tmp' ENGINE=InnoDB" ];
+		yield 'chaîne entre guillemets qui cache CONNECTION' => [ $debut . " ENGINE=InnoDB COMMENT \"'\" CONNECTION=\"mysql://x/db/t\" COMMENT \"'\"" ];
+		yield 'second moteur sans signe égal' => [ $debut . " ENGINE=InnoDB ENGINE FEDERATED COMMENT='mysql://x/db/t'" ];
+		yield 'second moteur avec espaces' => [ $debut . " ENGINE=InnoDB ENGINE = CONNECT TABLE_TYPE=CSV FILE_NAME='/var/www/x.php'" ];
+		yield 'moteur entre apostrophes' => [ $debut . " ENGINE=InnoDB ENGINE='FEDERATED'" ];
+		yield 'table dans une autre base' => [ "CREATE TABLE `wp_options`.`users` (\n  `a` int\n) ENGINE=InnoDB" ];
+		yield 'copie par LIKE' => [ 'CREATE TABLE `wp_options` LIKE `wp_users`' ];
+		yield 'moteur FEDERATED' => [ $debut . " ENGINE=FEDERATED CONNECTION='mysql://x/db/t'" ];
+		yield 'DATA DIRECTORY' => [ $debut . " ENGINE=InnoDB DATA DIRECTORY='/tmp'" ];
+		yield 'commentaire exécutable' => [ $debut . ' /*!50100 x */ ENGINE=InnoDB' ];
+		yield 'commentaire de fin de ligne' => [ $debut . " ENGINE=InnoDB -- x\n" ];
+		yield 'commentaire dièse' => [ $debut . " ENGINE=InnoDB # x\n" ];
+		yield 'SELECT' => [ $debut . ' ENGINE=InnoDB SELECT 1' ];
+		yield 'UNION' => [ $debut . ' ENGINE=MyISAM UNION=(`wp_users`)' ];
+		yield 'moteur hors liste' => [ $debut . ' ENGINE=MEMORY' ];
+		yield 'sans moteur' => [ $debut ];
+		yield 'point-virgule hors chaîne' => [ $debut . ' ENGINE=InnoDB; SELECT 1' ];
+	}
+
+	#[DataProvider( 'create_pieges' )]
+	public function test_create_piege_refuse_meme_avec_la_bonne_empreinte( string $create ): void {
+		$this->expectException( RestoreRefused::class );
+		$this->lire( $this->dump( $this->table( $create ) ), 7, $create, 0 );
+	}
+
+	public function test_create_partitionne_a_moteurs_admis(): void {
+		$create = "CREATE TABLE `wp_options` (\n  `a` int\n) ENGINE=InnoDB\n PARTITION BY HASH (`a`)\n(PARTITION `p0` ENGINE = InnoDB,\n PARTITION `p1` ENGINE = InnoDB)";
+
+		self::assertSame( [ 'wp_options' => 0 ], $this->lire( $this->dump( $this->table( $create ) ), 7, $create, 0 )['tables'] );
+	}
+
 	public function test_create_modifie_par_rapport_au_manifeste(): void {
 		$this->expectException( RestoreRefused::class );
 		$this->lire( $this->dump( $this->table( str_replace( '191', '255', self::CREATE ) ) . $this->insert() ) );
