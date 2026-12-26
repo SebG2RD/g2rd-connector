@@ -58,6 +58,7 @@ namespace G2RD\Connector\Backup\Content;
 
 use G2RD\Connector\Backup\Commands\BackupRefused;
 use G2RD\Connector\Support\ArrayShape;
+use G2RD\Connector\Support\SqlLike;
 
 /**
  * @phpstan-type Cursor array{table: int, after_hex: list<string>|null, offset: int, started: bool, header: bool, rows: int, create_sha256: string|null, limit: int, charset: string}
@@ -279,16 +280,7 @@ final class DatabaseDumper {
 		if ( 1 !== preg_match( self::PREFIX_PATTERN, $prefix ) ) {
 			throw new BackupRefused( BackupRefused::DB_TABLES_NOT_FOUND, null, self::printable( $prefix . 'options' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message construit par BackupRefused (phrase traduite, nom échappé).
 		}
-		$escaped = strtr(
-			$prefix,
-			[
-				'!' => '!!',
-				'_' => '!_',
-				'%' => '!%',
-			]
-		);
-
-		return "'" . $escaped . "%' ESCAPE '!'";
+		return "'" . SqlLike::escape( $prefix ) . "%' ESCAPE '!'";
 	}
 
 	/**
