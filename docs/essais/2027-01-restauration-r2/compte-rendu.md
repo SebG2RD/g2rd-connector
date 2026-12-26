@@ -9,9 +9,10 @@ nginx qui donne le nom `minio.banc.test` et tient un journal d'accès indépenda
 Moteur sodium : `native` (extension) ou `compat` (sodium_compat, extension neutralisée) ; chaque ligne des
 résultats bruts porte le moteur utilisé.
 
-Preuves brutes : `resultats-scenarios.jsonl` (série finale, une ligne par scénario) et
-`resultats-mesures-s12.jsonl` (journal de la mise au point, avec les écarts du début, puis les mesures du scénario 12).
-Le détail de chaque ligne (attendu, obtenu, durée, pic de mémoire, détails) y figure.
+Preuves brutes : `resultats-scenarios.jsonl` (série finale, une ligne par scénario),
+`resultats-mesures-s12.jsonl` (journal de la mise au point, avec les écarts du début, puis les mesures du scénario 12),
+`resultats-essai-intermediaire-1.jsonl` (série où S2 et S4t sont en écart, avec S10-staging atteint en 16 s) et
+`resultats-essai-intermediaire-2.jsonl` (série où S2 est en écart pour `apres.txt` rémanent). Le détail de chaque ligne (attendu, obtenu, durée, pic de mémoire, détails) y figure.
 
 ## Verdict
 
@@ -21,7 +22,9 @@ Le détail de chaque ligne (attendu, obtenu, durée, pic de mémoire, détails) 
 - Mémoire : pic de 99,3 Mo au plus (limite fixée 128 Mo) : **respecté**.
 - **Condition d'arrêt atteinte** : la passe `db` d'une base de 1,2 Gio de SQL a duré **59,4 s en une seule étape**,
   au-dessus de la tranche (20 s par défaut, 50 s au plus). Arrêt de l'étape 2 : le même essai en moteur compat n'a
-  pas été fait, rien n'a été enchaîné. Le seuil « durée d'une commande en arrière-plan » n'est pas chiffré dans le
+  pas été fait. Ordre réel, que le coordinateur jugera : après les 59,4 s, j'ai encore mesuré le plus gros INSERT de la
+  même sauvegarde de 1 Gio (13 s, lecture seule), puis supprimé les gros contenus du banc, rejoué la série 1 à 11 et
+  le moteur compat pour avoir un jeu de résultats propre. Aucune mesure de plus sur de gros volumes. Le seuil « durée d'une commande en arrière-plan » n'est pas chiffré dans le
   plan : j'ai pris la tranche réglée du connecteur (20 s, plafond 50 s) et je le dis.
 - **Non mesuré : la bascule des fichiers à froid** (aucune copie du site réel). La condition de lancement de R3 et
   R4 n'est donc **pas remplie** ; je ne la contourne pas.
@@ -31,7 +34,7 @@ Le détail de chaque ligne (attendu, obtenu, durée, pic de mémoire, détails) 
 | Scénario | Attendu | Obtenu | Durée (natif) |
 |---|---|---|---|
 | S1 sauvegarde complète réelle puis restauration jusqu'à `staged` | phase `staged`, empreinte des fichiers et des tables identique avant et après | `staged`, empreinte identique (4135 fichiers, 12 tables) ; l'empreinte change bien si on ajoute un fichier | 46,9 s (sauvegarde 36,3 s, 4 segments) ; compat 54,8 s |
-| S2 complète + incrémentale, site identique puis site divergé | `staged` deux fois ; empreintes inchangées ; divergé : +1 modifié, +1 en trop, +1 manquant face à l'identique | identique `changed 0, deleted 0, added 555` ; divergé `changed 1, deleted 1, added 556` ; empreintes inchangées | 25,0 s |
+| S2 complète + incrémentale, site identique puis site divergé | `staged` deux fois ; empreintes inchangées ; divergé : +1 modifié, +1 en trop, +1 manquant face à l'identique | identique `changed 0, deleted 0, added 556` ; divergé `changed 1, deleted 1, added 557` ; empreintes inchangées | 25,0 s |
 | S3 objet remplacé dans le stockage (même clé, même taille) | `restore_integrity_failed`, rien en clair | `restore_integrity_failed`, aucun clair sur le disque | 0,12 s ; compat 1,5 s |
 | S4 ancien objet servi sous une version posée par-dessus | `restore_integrity_failed`, rien en clair | idem | 0,09 s ; compat 1,5 s |
 | S4t témoin : la version d'origine épinglée par `versionId` | `staged` | `staged` | 0,31 s ; compat 3,2 s |
@@ -41,10 +44,10 @@ Le détail de chaque ligne (attendu, obtenu, durée, pic de mémoire, détails) 
 | S8 URL vers un autre hôte | `restore_url_refused`, aucune requête partie | refus ; journaux avant/après identiques (autre hôte 0 ligne, stockage inchangé) ; phase restée `authorized` (la restauration n'est pas close, retentable jusqu'à l'échéance de 12 h) | 0,15 s |
 | S9 dump fabriqué avec un DELETE (index signé, clés rescellées) | `restore_dump_refused`, rien en clair | idem | 0,18 s |
 | S10 `restore_abort` aux phases keyed, authorized, fetching, staged | phase atteinte puis `aborted`, dossier retiré, secret éphémère nul | conforme aux 4 phases : dossier retiré, secret nul, option sans secret chiffré, clés rescellées absentes | 0,03 à 0,38 s |
-| S10-staging abandon en cours de préparation | abandon avant la fin du stage | **NON ATTEINT** : la préparation a tenu dans une tranche de 5 s (3,5 s) ; à rejouer sur un site plus gros | 3,9 s |
+| S10-staging abandon en cours de préparation | abandon avant la fin du stage | **NON ATTEINT** en série finale (la préparation a tenu dans une tranche de 5 s : 3,5 s) ; **atteint une fois**, sous charge (série intermédiaire 1, 16 s) : `fetching` puis `aborted`, dossier retiré, secret nul, conforme ; à rejouer sur un site plus gros | 3,9 s |
 | S11 même pas envoyé deux fois, puis après 61 s (comme le CDN) | aucun double effet, aucune nouvelle requête vers le stockage | pas 1, fetch, stage : rejeu de suite et après 61 s sans effet (état, révision et journal inchangés) ; ancien numéro : `restore_step_out_of_order` sans effet | 123,2 s |
 
-Moteur compat : S1, S3, S4, S4t, S5, S6, S7, S8, S9 conformes (S2, S10, S11 non rejoués en compat).
+Moteur compat : S1, S3, S4, S4t, S5, S6, S7, S8, S9 conformes (S2, S10, S11 non rejoués en compat). Ces passages ont tourné pendant que l'hôte lançait `composer install` et PHPCS : leurs durées (S3 à S9, 1,5 à 3,2 s) sont à lire avec cette charge.
 
 S11 ne couvre que l'idempotence par numéro de pas (`SiteRestoreJob::step`). La couche de signature de la route REST
 (en-têtes `x-g2rd-*`, fenêtre de 300 s, nonce) n'est **pas exercée** : le banc appelle `SiteRestoreCommands::run()`
@@ -54,17 +57,21 @@ sans signer de requête HTTP.
 
 | Mesure | Résultat |
 |---|---|
-| Stage d'une sauvegarde de fichiers : 374 Mo chiffrés en 7 segments (320 Mo de fichiers aléatoires de 8 Mo, plus le site témoin) | natif : 10,9 s en 1 appel (1,56 s par segment), téléchargement 4,6 s, pic 90,3 Mo ; compat : 13,5 s (1,93 s par segment), téléchargement 4,1 s, pic 99,3 Mo |
+| Stage d'une sauvegarde de fichiers : 374 Mo chiffrés en 7 segments (320 Mo de fichiers aléatoires de 8 Mo, plus le site témoin) | natif : 10,9 s en 1 appel (1,56 s par segment de 53 Mo en moyenne, soit environ 1,9 s ramené à 64 Mio ; ce temps inclut aussi manifeste, base et contrôles), téléchargement 4,6 s, pic 90,3 Mo ; compat : 13,5 s (1,93 s par segment, environ 2,3 s ramené à 64 Mio), téléchargement 4,1 s, pic 99,3 Mo |
 | Passe `db`, 246 Mio de SQL (1315 INSERT ; « 200 Mo ») | natif : 10,2 s en 1 appel, pic 92,3 Mo ; compat : 11,0 s, pic 90,3 Mo : sous la tranche de 20 s |
 | Passe `db`, 1208,6 Mio de SQL (6595 INSERT ; « 1 Go ») | natif : **59,4 s en une seule étape** (2e appel 0,5 s), pic 81,3 Mo : **au-dessus de la tranche (20 s) et de son plafond (50 s)** ; compat non mesuré (arrêt) |
 | Plus gros INSERT | 4,73 Mio (les deux tailles). C'est le plafond de MES données (ligne de 4 Mio semée) : la borne de lots de 8 Mio et celle de 64 Mio par instruction ne sont donc pas atteintes ; l'essai avec une ligne de 8 Mio et plus n'a pas été fait |
 | `pcre.backtrack_limit` | passe `db` de 246 Mio rejouée avec la limite à 1000 (1/1000 de la défaut) et le JIT coupé : `staged`, aucune erreur PCRE. Pas de sensibilité observée ; non rejoué sur le 1 Gio |
 | Mémoire | pic 99,3 Mo au plus sur toutes les mesures (< 128 Mo) ; 81,3 Mo sur le 1 Gio |
 
+Contexte : WP-CLI du banc tourne avec `max_execution_time` à 0 (illimité) et `memory_limit` à 128M (valeur par défaut de l'image,
+non réglée par le compose). Les 59,4 s n'ont donc abouti que faute de limite de temps : la même passe en requête web,
+sous un `max_execution_time` courant, n'est pas testée.
+
 Lecture : débit de la passe `db` d'environ 20 Mio de SQL par seconde ; une tranche de 20 s tient environ 400 Mio de
 SQL, le plafond de 50 s environ 1 Gio. La passe `db` ne s'interrompt qu'entre deux étapes (`Stager::advance`, la
 `$deadline` n'est testée qu'entre étapes) : au-delà, une seule commande dépasse la tranche, et à 59,4 s elle frôle
-les ~60 s au bout desquelles le CDN rejoue une requête (voir la note sur le CDN). C'est la condition d'arrêt
+les ~60 s au bout desquelles le CDN rejoue une requête (le banc a rejoué un pas à 61 s au scénario 11, mais sans CDN réel). C'est la condition d'arrêt
 « passe db plus longue qu'une commande en arrière-plan » : à traiter avant d'ouvrir la restauration aux bases d'un
 Gio (découpage de la passe db par tranches, ou plafond de taille refusant clairement). Je n'ai rien corrigé.
 
@@ -76,7 +83,7 @@ Gio (découpage de la passe db par tranches, ou plafond de taille refusant clair
 - Le service de clés réel du manager (Node) et l'authentificateur virtuel : non lancés (voir écarts au plan).
 - Signature de la route REST et son rejeu (nonce, fenêtre de 300 s).
 - Passe `db` de 1 Gio en moteur compat ; scénarios 2, 10 et 11 en moteur compat.
-- S10-staging (abandon pendant la préparation) : non atteint, la préparation a fini avant la tranche.
+- S10-staging (abandon pendant la préparation) : non atteint en série finale ni dans deux autres passages, atteint une fois sous charge (voir le tableau).
 - INSERT de 8 Mio et plus ; pcre sur le 1 Gio.
 - Vidage du cache disque à froid : non utilisé (aucune mesure de bascule).
 
@@ -84,9 +91,9 @@ Gio (découpage de la passe db par tranches, ou plafond de taille refusant clair
 
 1. **`StageChecks::finish()` (lignes 275 à 290), `files_added` surévalué** : `$files` compte toutes les entrées « file »
    de l'arbre sauvegardé, y compris celles que la restauration exclut (dossier du connecteur, `wp-config.php`, soit
-   549 lignes dans le manifeste du banc). Un site identique annonce donc environ 550 « fichiers ajoutés » (552 à 556
-   observés). Le nombre baisse bien de 1 par fichier manquant : ce n'est pas une faille, c'est un rapport trompeur.
-   Il surévalue aussi l'entrée `files` de `SwitchEstimate::estimate_ms`. Preuve : S1 et S2, `files_added` 555-556
+   549 lignes dans le manifeste du banc). Un site identique annonce donc environ 550 « fichiers ajoutés » (552 à 557
+   observés selon les séries). Le nombre baisse bien de 1 par fichier manquant : ce n'est pas une faille, c'est un rapport trompeur.
+   Il surévalue aussi l'entrée `files` de `SwitchEstimate::estimate_ms`. Preuve : S1 (556) et S2 (556 puis 557), `files_added`
    pour un site où rien ne manque.
 2. **`StageChecks::walk()` (lignes 216 à 246), portée `db` ignorée** : ni `Stager` ni `StageChecks` ne lisent
    `scope` (il ne sert qu'au contrôle de chaîne dans `SiteRestoreJob::assert_chain`). Pour une sauvegarde de
@@ -98,8 +105,10 @@ Gio (découpage de la passe db par tranches, ou plafond de taille refusant clair
 3. **Passe `db` monolithique** (voir plus haut) : 59,4 s pour 1,2 Gio de SQL, une seule étape.
 4. **Estimation de bascule bruitée** : `switch_estimate_ms` du même site a varié de 2,5 s à 11,6 s selon la charge
    de la machine (renommages et hachage mesurés en direct). Une fois, S4t a rendu `restore_switch_too_long` (sens
-   sûr : refus) juste après la suppression d'une table de 1 Gio, disque occupé. Cause probable, non prouvée ; non
-   reproduit sur trois passages ultérieurs. À garder en tête pour le budget de 20 s de R3.
+   sûr : refus ; `resultats-essai-intermediaire-1.jsonl`) juste après la suppression d'une table de 1 Gio, disque
+   occupé. Je ne me suis pas arrêté à cet écart : j'ai relancé S4 seul (conforme deux fois), puis la série. Cause
+   probable, non prouvée ; non reproduit sur les passages ultérieurs. Le banc tourne avec `max_execution_time` à 0
+   (WP-CLI), donc `budget_ms` donne son maximum de 20 s ; un hôte à 30 s donnerait 15 s, à rapprocher des 11,6 s vus. À garder en tête pour le budget de 20 s de R3.
 
 ## Écarts vus en cours de route
 
@@ -107,7 +116,7 @@ Gio (découpage de la passe db par tranches, ou plafond de taille refusant clair
   pas le connecteur. Le site vivant gardait `banc-incr/apres.txt` d'un essai précédent ; réécrit, il comptait comme
   « modifié ». Corrigé : `donnees` repart d'un arbre connu (efface `uploads/banc`, `uploads/banc-incr`, l'option
   d'essai). Série finale conforme.
-- S4t : voir constat 4.
+- S4t : voir constat 4. S10-staging : voir le tableau.
 - S1 : le contrôle « l'empreinte change si on ajoute un fichier » a été ajouté après un premier passage ; la série
   finale l'inclut.
 

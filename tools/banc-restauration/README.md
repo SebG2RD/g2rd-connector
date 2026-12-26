@@ -30,7 +30,7 @@ Depuis ce dossier (`tools/banc-restauration`), sous PowerShell :
 
 ```powershell
 docker compose up -d --build base stockage devant autre site
-# WordPress (une seule fois ; le mot de passe est jetable, propre au banc)
+# WordPress (une seule fois). Mot de passe jetable propre au banc, à définir d'abord : $env:MDP_JETABLE = '<à choisir>'
 docker compose run --rm -T wpcli wp core install --url=http://site.banc.test --title=Banc --admin_user=banc --admin_password=$env:MDP_JETABLE --admin_email=banc@banc.test --skip-email
 docker compose run --rm -T wpcli wp plugin activate g2rd-connector
 ```
