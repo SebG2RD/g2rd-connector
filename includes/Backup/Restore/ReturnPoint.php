@@ -12,7 +12,6 @@ declare(strict_types=1);
 
 namespace G2RD\Connector\Backup\Restore;
 
-use G2RD\Connector\Backup\Payload\PayloadFormat;
 use G2RD\Connector\Backup\Run\WorkDir;
 use G2RD\Connector\Support\PathRules;
 
@@ -173,7 +172,7 @@ final class ReturnPoint {
 				self::impossible();
 			}
 			// Un chemin du journal est relatif, sans `..` : il ne sort jamais de la racine du site.
-			if ( ! PayloadFormat::valid_path( $op['path'] ) ) {
+			if ( ! RestoreExclusions::safe_path( $op['path'] ) ) {
 				self::impossible();
 			}
 			$places    = $places || $is_place;
@@ -269,7 +268,7 @@ final class ReturnPoint {
 	/** Chemin vivant d'un fichier, refusé si un de ses parents est un lien (I3 : crosses_link ne regarde que le dernier composant). */
 	private function live_file( string $relative, string $code = RestoreRefused::RETURN_POINT_IMPOSSIBLE ): string {
 		$parent = dirname( $relative );
-		if ( ! PayloadFormat::valid_path( $relative ) || ( '.' !== $parent && PathRules::crosses_link( $this->root, $parent ) ) || PathRules::crosses_link( $this->root, $relative ) ) {
+		if ( ! RestoreExclusions::safe_path( $relative ) || ( '.' !== $parent && PathRules::crosses_link( $this->root, $parent ) ) || PathRules::crosses_link( $this->root, $relative ) ) {
 			throw new RestoreRefused( $code ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 
@@ -381,7 +380,7 @@ final class ReturnPoint {
 	private static function decode( string $line ): ?array {
 		$data = json_decode( $line, true );
 		$path = is_array( $data ) && is_string( $data['path_b64'] ?? null ) ? base64_decode( $data['path_b64'], true ) : false;
-		if ( ! is_array( $data ) || false === $path || ! PayloadFormat::valid_path( $path ) || ! is_int( $data['n'] ?? null ) || ! in_array( $data['op'] ?? null, [ self::ASIDE, self::PLACE ], true ) ) {
+		if ( ! is_array( $data ) || false === $path || ! RestoreExclusions::safe_path( $path ) || ! is_int( $data['n'] ?? null ) || ! in_array( $data['op'] ?? null, [ self::ASIDE, self::PLACE ], true ) ) {
 			return null;
 		}
 		$entry = [

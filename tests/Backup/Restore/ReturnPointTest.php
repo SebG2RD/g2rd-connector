@@ -273,6 +273,11 @@ final class ReturnPointTest extends BackupTestCase {
 		yield 'chemin vide' => [ [ 'op' => 'aside', 'path' => '' ] ];
 		yield 'octet nul' => [ [ 'op' => 'aside', 'path' => "a\0b" ] ];
 		yield 'composant point' => [ [ 'op' => 'aside', 'path' => 'a/./b' ] ];
+		yield 'point final (Windows)' => [ [ 'op' => 'aside', 'path' => 'wp-config.php.' ] ];
+		yield 'espace final (Windows)' => [ [ 'op' => 'aside', 'path' => 'wp-config.php ' ] ];
+		yield 'antislash' => [ [ 'op' => 'aside', 'path' => 'a\\b.php' ] ];
+		yield 'deux-points (flux Windows)' => [ [ 'op' => 'aside', 'path' => 'a.php:flux' ] ];
+		yield 'nom court 8.3' => [ [ 'op' => 'aside', 'path' => 'WP-CON~1.PHP' ] ];
 		yield 'opération inconnue' => [ [ 'op' => 'delete', 'path' => 'a.php' ] ];
 		yield 'place sans source' => [ [ 'op' => 'place', 'path' => 'a.php' ] ];
 		yield 'source qui remonte' => [ [ 'op' => 'place', 'path' => 'a.php', 'src' => 'f/../../x' ] ];

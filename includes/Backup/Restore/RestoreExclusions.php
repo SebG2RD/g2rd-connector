@@ -45,17 +45,32 @@ final class RestoreExclusions {
 	}
 
 	/**
+	 * Forme d'un chemin relatif sûr, sur tous les systèmes : ni `\\` ni `:` (Windows), pas de composant vide,
+	 * `.` ou `..`, ni de composant terminé par un point ou une espace (Windows les retire : `wp-config.php.`
+	 * désignerait `wp-config.php`), ni de nom court 8.3 (`WP-CON~1.PHP`). Partagé avec le point de retour.
+	 *
+	 * @param string $path Chemin relatif à ABSPATH.
+	 */
+	public static function safe_path( string $path ): bool {
+		if ( '' === $path || strlen( $path ) > PayloadFormat::MAX_PATH_BYTES || str_contains( $path, "\0" ) || str_contains( $path, '\\' ) || str_contains( $path, ':' ) || str_starts_with( $path, '/' ) ) {
+			return false;
+		}
+		foreach ( explode( '/', $path ) as $part ) {
+			if ( '' === $part || '.' === $part || '..' === $part || str_ends_with( $part, '.' ) || str_ends_with( $part, ' ' ) || 1 === preg_match( '/^[^.]{1,6}~[0-9]+(?:\.[^.]{0,3})?$/', $part ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * @param string $path Chemin du manifeste, relatif à ABSPATH.
 	 * @return string RESTORE, EXCLUDED ou REFUSED.
 	 */
 	public function verdict( string $path ): string {
-		if ( '' === $path || strlen( $path ) > PayloadFormat::MAX_PATH_BYTES || str_contains( $path, "\0" ) || str_contains( $path, '\\' ) || str_contains( $path, ':' ) || str_starts_with( $path, '/' ) ) {
+		if ( ! self::safe_path( $path ) ) {
 			return self::REFUSED;
-		}
-		foreach ( explode( '/', $path ) as $part ) {
-			if ( '' === $part || '.' === $part || '..' === $part ) {
-				return self::REFUSED;
-			}
 		}
 		$lower = strtolower( $path );
 		if ( in_array( $lower, self::FILES, true ) ) {

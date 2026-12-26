@@ -39,6 +39,12 @@ final class RestoreExclusionsTest extends TestCase {
 		yield 'préfixe trompeur' => [ 'wp-content/plugins/g2rd-connector-evil/x.php', 'restore' ];
 		yield 'casse du connecteur' => [ 'wp-content/plugins/G2RD-Connector/x.php', 'excluded' ];
 		yield 'casse de wp-config' => [ 'WP-Config.php', 'excluded' ];
+		yield 'point final (Windows : wp-config.php.)' => [ 'wp-config.php.', 'refused' ];
+		yield 'espace final (Windows)' => [ 'wp-config.php ', 'refused' ];
+		yield 'dossier terminé par un point' => [ 'wp-content./x.php', 'refused' ];
+		yield 'nom court 8.3' => [ 'WP-CON~1.PHP', 'refused' ];
+		yield 'nom court 8.3 sans extension' => [ 'wp-content/PLUGIN~2', 'refused' ];
+		yield 'tilde ordinaire gardé' => [ 'wp-content/uploads/sauvegarde~', 'restore' ];
 	}
 
 	#[DataProvider( 'chemins' )]
