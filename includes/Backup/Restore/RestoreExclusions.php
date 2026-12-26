@@ -28,6 +28,9 @@ final class RestoreExclusions {
 
 	private const FILES = [ 'wp-config.php', '.maintenance', self::GUARD_FILE ];
 
+	/** Éléments protégés dont Windows peut fabriquer un nom court (nom sans extension, minuscules). */
+	private const PROTECTED_STEMS = [ 'wp-config', '.maintenance', '000-g2rd-restore-guard', 'g2rd-connector', 'g2rd-snapshots', 'g2rd-backups' ];
+
 	/** @var list<string> */
 	private array $dirs;
 
@@ -47,7 +50,9 @@ final class RestoreExclusions {
 	/**
 	 * Forme d'un chemin relatif sûr, sur tous les systèmes : ni `\\` ni `:` (Windows), pas de composant vide,
 	 * `.` ou `..`, ni de composant terminé par un point ou une espace (Windows les retire : `wp-config.php.`
-	 * désignerait `wp-config.php`), ni de nom court 8.3 (`WP-CON~1.PHP`). Partagé avec le point de retour.
+	 * désignerait `wp-config.php`), ni de nom court 8.3 d'un élément protégé (`WP-CON~1.PHP`). Partagé avec le point de retour.
+	 * shortcut: seuls les noms courts des éléments protégés (PROTECTED_STEMS) sont refusés, `photo~1.jpg` reste permis ; un
+	 * dossier de travail renommé par filtre n'est pas couvert. À durcir si Windows devient une cible d'hébergement.
 	 *
 	 * @param string $path Chemin relatif à ABSPATH.
 	 */
@@ -56,12 +61,29 @@ final class RestoreExclusions {
 			return false;
 		}
 		foreach ( explode( '/', $path ) as $part ) {
-			if ( '' === $part || '.' === $part || '..' === $part || str_ends_with( $part, '.' ) || str_ends_with( $part, ' ' ) || 1 === preg_match( '/^[^.]{1,6}~[0-9]+(?:\.[^.]{0,3})?$/', $part ) ) {
+			if ( '' === $part || '.' === $part || '..' === $part || str_ends_with( $part, '.' ) || str_ends_with( $part, ' ' ) || self::is_short_name_of_protected( $part ) ) {
 				return false;
 			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * `WP-CON~1.PHP` : base de 1 à 6 caractères suivie de `~chiffres`, base qui est le début (points et espaces ôtés) d'un élément protégé.
+	 */
+	private static function is_short_name_of_protected( string $part ): bool {
+		if ( 1 !== preg_match( '/^([^.~]{1,6})~[0-9]+(?:\.[^.]{0,3})?$/', $part, $m ) ) {
+			return false;
+		}
+		$base = strtolower( $m[1] );
+		foreach ( self::PROTECTED_STEMS as $stem ) {
+			if ( str_starts_with( str_replace( [ ' ', '.' ], '', $stem ), $base ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

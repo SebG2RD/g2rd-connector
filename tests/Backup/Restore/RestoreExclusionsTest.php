@@ -43,7 +43,10 @@ final class RestoreExclusionsTest extends TestCase {
 		yield 'espace final (Windows)' => [ 'wp-config.php ', 'refused' ];
 		yield 'dossier terminé par un point' => [ 'wp-content./x.php', 'refused' ];
 		yield 'nom court 8.3' => [ 'WP-CON~1.PHP', 'refused' ];
-		yield 'nom court 8.3 sans extension' => [ 'wp-content/PLUGIN~2', 'refused' ];
+		yield 'nom court du connecteur' => [ 'wp-content/plugins/G2RD-C~1/x.php', 'refused' ];
+		yield 'nom court de .maintenance' => [ 'MAINTE~1', 'refused' ];
+		yield 'fichier légitime avec tilde' => [ 'wp-content/uploads/photo~1.jpg', 'restore' ];
+		yield 'script légitime avec tilde' => [ 'wp-content/themes/t/foo~1.js', 'restore' ];
 		yield 'tilde ordinaire gardé' => [ 'wp-content/uploads/sauvegarde~', 'restore' ];
 	}
 
