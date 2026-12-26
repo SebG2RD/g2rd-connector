@@ -44,6 +44,12 @@ final class RestoreExclusionsTest extends TestCase {
 		yield 'dossier terminé par un point' => [ 'wp-content./x.php', 'refused' ];
 		yield 'nom court 8.3' => [ 'WP-CON~1.PHP', 'refused' ];
 		yield 'nom court du connecteur' => [ 'wp-content/plugins/G2RD-C~1/x.php', 'refused' ];
+		yield 'dossier plugins en nom court + connecteur' => [ 'wp-content/PLUGIN~1/g2rd-connector/x.php', 'refused' ];
+		yield 'dossier plugins en nom court (PLUGIN~2)' => [ 'wp-content/PLUGIN~2/autre/x.php', 'refused' ];
+		yield 'dossier mu-plugins en nom court + garde' => [ 'wp-content/MU-PLU~1/000-g2rd-restore-guard.php', 'refused' ];
+		yield 'wp-content en nom court' => [ 'WP-CON~1/plugins/g2rd-connector/x.php', 'refused' ];
+		yield 'forme 2 lettres + 4 hex du connecteur' => [ 'wp-content/plugins/G2A1B2~1/x.php', 'refused' ];
+		yield 'forme 2 lettres + 4 hex de plugins' => [ 'wp-content/PL1A2B~1/g2rd-connector/x.php', 'refused' ];
 		yield 'nom court de .maintenance' => [ 'MAINTE~1', 'refused' ];
 		yield 'fichier légitime avec tilde' => [ 'wp-content/uploads/photo~1.jpg', 'restore' ];
 		yield 'script légitime avec tilde' => [ 'wp-content/themes/t/foo~1.js', 'restore' ];
@@ -55,6 +61,15 @@ final class RestoreExclusionsTest extends TestCase {
 		$rules = new RestoreExclusions( 'wp-content/plugins/g2rd-connector', 'wp-content/g2rd-backups' );
 
 		self::assertSame( $verdict, $rules->verdict( $path ) );
+	}
+
+	public function test_connecteur_renomme_refuse_son_nom_court_a_tout_niveau(): void {
+		$rules = new RestoreExclusions( 'wp-content/plugins/g2rd_connector', null );
+
+		self::assertSame( 'refused', $rules->verdict( 'wp-content/plugins/G2RD_C~1/x.php' ) );
+		self::assertSame( 'refused', $rules->verdict( 'wp-content/plugins/G2RD_C~1' ) );
+		self::assertSame( 'refused', $rules->verdict( 'wp-content/plugins/G2A1B2~1/x.php' ) );
+		self::assertSame( 'restore', $rules->verdict( 'wp-content/uploads/photo~1.jpg' ) );
 	}
 
 	public function test_dossier_de_travail_hors_abspath_ignore(): void {
