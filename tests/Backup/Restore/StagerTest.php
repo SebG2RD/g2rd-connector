@@ -271,6 +271,13 @@ final class StagerTest extends BackupTestCase {
 		$this->assert_refus( RestoreRefused::PAYLOAD_INVALID, fn () => $this->preparer( $this->stager(), [ $b ] ) );
 	}
 
+	public function test_fichier_livre_deux_fois_a_la_place_d_un_autre_refuse(): void {
+		// a.txt livré deux fois, b.txt listé mais jamais livré : mêmes totaux, mêmes décomptes (revue 2, constat 3).
+		$b_ligne = [ 't' => 'file', 'path' => 'b.txt', 'kind' => 'file', 'size' => 2, 'mtime' => 1700000000, 'mode' => 0644, 'sha256' => null, 'state' => 'stored', 'segment' => 0 ];
+		$b       = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'a.txt' => 'aa' ], 'twice' => [ 'a.txt' ], 'raw_lines' => [ $b_ligne ] ] );
+		$this->assert_refus( RestoreRefused::PAYLOAD_INVALID, fn () => $this->preparer( $this->stager(), [ $b ] ) );
+	}
+
 	public function test_chemin_livre_deux_fois_refuse(): void {
 		$b = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'ok.txt' => 'ok' ], 'twice' => [ 'ok.txt' ] ] );
 		$this->assert_refus( RestoreRefused::PAYLOAD_INVALID, fn () => $this->preparer( $this->stager(), [ $b ] ) );

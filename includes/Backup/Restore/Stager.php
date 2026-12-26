@@ -443,10 +443,7 @@ final class Stager {
 		if ( null === $state['checked'] && 0 === $state['written'] ) {
 			$state['checked'] = $this->require_disk( $tree, $stage );
 		}
-		$total = 0;
-		foreach ( $tree['tree'] as $entry ) {
-			$total += 'file' === $entry['kind'] ? $entry['size'] : 0;
-		}
+		$total = $this->restorable_bytes( $tree );
 
 		$this->each_record(
 			$backup,
@@ -531,13 +528,26 @@ final class Stager {
 	 * @param Stage $stage
 	 */
 	private function require_disk( array $tree, array $stage ): bool {
-		$need = 0;
-		foreach ( $tree['tree'] as $entry ) {
-			$need += 'file' === $entry['kind'] ? $entry['size'] : 0;
-		}
+		$need = $this->restorable_bytes( $tree );
 		$last = [] === $stage['dump'] ? [ 'db_bytes' => 0 ] : end( $stage['dump'] );
 
 		return $this->disk_for( $need + (int) $last['db_bytes'], null );
+	}
+
+	/**
+	 * Octets des fichiers que la restauration prépare : les exclus (connecteur, wp-config.php, dossier de travail) n'en font pas partie.
+	 *
+	 * @param array{tree: array<string, array<string, mixed>>, unreadable_kept: int, unreadable_paths: list<string>} $tree
+	 */
+	private function restorable_bytes( array $tree ): int {
+		$total = 0;
+		foreach ( $tree['tree'] as $path => $entry ) {
+			if ( 'file' === $entry['kind'] && RestoreExclusions::RESTORE === $this->rules->verdict( (string) $path ) ) {
+				$total += (int) $entry['size'];
+			}
+		}
+
+		return $total;
 	}
 
 	/**
@@ -624,6 +634,7 @@ final class Stager {
 		];
 		$files  = 0;
 		$bytes  = (int) $stage['staged_bytes'];
+		$staged = $this->staged_files();
 		foreach ( $tree['tree'] as $path => $entry ) {
 			$verdict = $this->rules->verdict( (string) $path );
 			if ( RestoreExclusions::REFUSED === $verdict ) {
@@ -639,9 +650,12 @@ final class Stager {
 				++$counts['links_not_restored'];
 			} else {
 				++$files;
+				if ( 1 !== ( $staged[ (string) $path ] ?? 0 ) ) { // chaque fichier de l'arbre exactement une fois : ni absent, ni livré deux fois (revue 2, constat 3).
+					throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+				}
 			}
 		}
-		if ( (int) ( $counts['files_staged'] ?? 0 ) !== $files ) {
+		if ( (int) ( $counts['files_staged'] ?? 0 ) !== $files || array_sum( $staged ) !== $files ) {
 			throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$counts['unreadable_kept'] = $tree['unreadable_kept'];
@@ -650,6 +664,33 @@ final class Stager {
 		$stage['step']             = 'checks';
 
 		return $stage;
+	}
+
+	/**
+	 * Fichiers déjà inscrits dans `staged.jsonl` (relu du disque), avec leur nombre d'inscriptions.
+	 *
+	 * @return array<string, int>
+	 */
+	private function staged_files(): array {
+		$seen = [];
+		$in   = WorkDir::open_private( $this->staged_path(), 'rb' );
+		if ( null === $in ) {
+			return $seen;
+		}
+		try {
+			while ( false !== ( $line = fgets( $in ) ) ) { // phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- lecture ligne à ligne.
+				$data = json_decode( $line, true );
+				if ( ! is_array( $data ) || 'file' !== ( $data['kind'] ?? null ) ) {
+					continue;
+				}
+				$path          = isset( $data['path'] ) ? (string) $data['path'] : (string) base64_decode( (string) ( $data['path_b64'] ?? '' ), true );
+				$seen[ $path ] = ( $seen[ $path ] ?? 0 ) + 1;
+			}
+		} finally {
+			fclose( $in ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		}
+
+		return $seen;
 	}
 
 	/**
