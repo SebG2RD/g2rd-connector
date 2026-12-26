@@ -26,7 +26,7 @@ final class RestoreWiringTest extends BackupTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		$this->wpdb->base_prefix = 'wp_';
-		Functions\when( 'get_option' )->justReturn( 'https://a.test' );
+		Functions\when( 'get_option' )->alias( fn ( string $nom, $defaut = false ) => in_array( $nom, [ 'siteurl', 'home' ], true ) ? 'https://a.test' : ( $this->options[ $nom ] ?? $defaut ) );
 		Functions\when( 'wp_normalize_path' )->alias( static fn ( string $p ): string => str_replace( '\\', '/', $p ) );
 		Functions\when( 'esc_html' )->returnArg();
 	}
@@ -58,6 +58,16 @@ final class RestoreWiringTest extends BackupTestCase {
 			self::assertSame( [ 'error_code' => 'backup_queue_unsupported' ], HeartbeatJob::result_of( (array) $issue ) );
 		}
 		self::assertSame( [], $this->wpdb->queries, 'rien lu, rien verrouillé' );
+	}
+
+	public function test_sauvegarde_refusee_pendant_une_restauration(): void {
+		$this->settings( [ 'backup_enabled' => true ] );
+		$this->wpdb->tables['wp_options'][ RestoreState::OPTION ] = (string) json_encode( [ 'v' => 1, 'rev' => 1, 'phase' => 'authorized', 'restore_id' => self::RID ] );
+
+		$issue = CommandExecutor::run( 'backup_start', [ 'backup_id' => str_repeat( 'a', 32 ) ] );
+
+		self::assertSame( 'backup_lock_unavailable', $issue['error_code'] ?? null );
+		self::assertIsInt( $issue['retry_after'] ?? null );
 	}
 
 	public function test_l_etat_de_restauration_n_entre_pas_dans_le_dump(): void {
