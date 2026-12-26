@@ -222,7 +222,7 @@ final class StageChecks {
 			if ( 'file' !== $entry['type'] || RestoreExclusions::RESTORE !== $this->rules->verdict( $entry['path'] ) ) {
 				continue;
 			}
-			if ( isset( $kept_live[ $entry['path'] ] ) ) {
+			if ( isset( $kept_live[ $entry['path'] ] ) || $this->under_kept_directory( $kept_live, $entry['path'] ) ) {
 				continue;
 			}
 			$kept = $tree[ $entry['path'] ] ?? null;
@@ -243,6 +243,21 @@ final class StageChecks {
 		$walk['done'] = true;
 
 		return $walk;
+	}
+
+	/**
+	 * Le chemin est-il dans un dossier illisible à la sauvegarde ? Son contenu vivant reste, comme le dossier (revue 2, constat 2).
+	 *
+	 * @param array<string, int> $kept_live Chemins illisibles à la sauvegarde.
+	 */
+	private function under_kept_directory( array $kept_live, string $path ): bool {
+		foreach ( array_keys( $kept_live ) as $kept ) {
+			if ( str_starts_with( $path, $kept . '/' ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

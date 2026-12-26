@@ -319,6 +319,15 @@ final class StagerTest extends BackupTestCase {
 		self::assertSame( 1, $stage['report']['unreadable_kept'] );
 	}
 
+	public function test_dossier_illisible_a_la_sauvegarde_garde_son_contenu_vivant(): void {
+		mkdir( $this->site . '/prive' );
+		file_put_contents( $this->site . '/prive/dedans.txt', 'vivant' );
+		$b     = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'ok.txt' => 'ok' ], 'unreadable' => [ 'prive' ] ] );
+		$stage = $this->preparer( $this->stager(), [ $b ] );
+
+		self::assertSame( 0, $stage['report']['files_deleted'] );
+	}
+
 	public function test_place_de_la_base_comptee_sur_le_sql_en_clair(): void {
 		// Revue, constat 3 : un dump très compressible occupe bien plus de place que ses segments.
 		$tables = $this->options();
