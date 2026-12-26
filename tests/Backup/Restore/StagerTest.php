@@ -304,6 +304,16 @@ final class StagerTest extends BackupTestCase {
 		self::assertSame( [ 'ok.txt' ], array_column( $this->staged(), 'path' ) );
 	}
 
+	public function test_fichier_vivant_illisible_a_la_sauvegarde_n_est_pas_compte_supprime(): void {
+		// Revue, constat 2 : le fichier vivant reste, il n'est ni préparé ni compté comme supprimé.
+		file_put_contents( $this->site . '/prive.txt', 'vivant' );
+		$b     = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'ok.txt' => 'ok' ], 'unreadable' => [ 'prive.txt' ] ] );
+		$stage = $this->preparer( $this->stager(), [ $b ] );
+
+		self::assertSame( 0, $stage['report']['files_deleted'] );
+		self::assertSame( 1, $stage['report']['unreadable_kept'] );
+	}
+
 	public function test_empreinte_du_manifeste_differente(): void {
 		$b = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'a.txt' => 'A' ], 'bad_sha' => [ 'a.txt' ] ] );
 		$this->assert_refus( RestoreRefused::INTEGRITY_FAILED, fn () => $this->preparer( $this->stager(), [ $b ] ) );

@@ -109,21 +109,21 @@ final class RestoreManifest {
 	 * de la sauvegarde précédente (qui doit l'avoir), `unreadable` n'est pas restauré (le fichier vivant reste).
 	 *
 	 * @param list<array<string, Line>> $manifests Lignes `file` de chaque sauvegarde, la complète en premier.
-	 * @return array{tree: Tree, unreadable_kept: int}
+	 * @return array{tree: Tree, unreadable_kept: int, unreadable_paths: list<string>}
 	 * @throws RestoreRefused PAYLOAD_INVALID.
 	 */
 	public static function final_tree( array $manifests ): array {
 		$tree       = [];
-		$unreadable = 0;
+		$unreadable = [];
 		foreach ( $manifests as $rank => $lines ) {
 			$next       = [];
-			$unreadable = 0;
+			$unreadable = [];
 			foreach ( $lines as $path => $line ) {
 				if ( 'deleted' === $line['state'] ) {
 					continue;
 				}
 				if ( 'unreadable' === $line['state'] ) {
-					++$unreadable;
+					$unreadable[] = (string) $path;
 					continue;
 				}
 				if ( 'unchanged' === $line['state'] ) {
@@ -147,7 +147,9 @@ final class RestoreManifest {
 
 		return [
 			'tree'            => $tree,
-			'unreadable_kept' => $unreadable,
+			'unreadable_kept' => count( $unreadable ),
+			// R3 ne met pas de côté ces fichiers vivants : ils restent à leur place (le plan promet « le fichier vivant reste »).
+			'unreadable_paths' => $unreadable,
 		];
 	}
 

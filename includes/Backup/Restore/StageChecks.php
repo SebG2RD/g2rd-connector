@@ -62,7 +62,7 @@ final class StageChecks {
 	 *
 	 * @param list<array{backup_id: string}>                                        $backups
 	 * @param array<string, mixed>                                                  $stage
-	 * @param array{tree: array<string, array<string, mixed>>, unreadable_kept: int} $tree
+	 * @param array{tree: array<string, array<string, mixed>>, unreadable_kept: int, unreadable_paths: list<string>} $tree
 	 * @return array<string, mixed>
 	 * @throws RestoreRefused
 	 */
@@ -84,7 +84,7 @@ final class StageChecks {
 			];
 		}
 		if ( ! $walk['done'] ) {
-			$walk = $this->walk( $tree['tree'], $walk, $deadline );
+			$walk = $this->walk( $tree['tree'], array_flip( $tree['unreadable_paths'] ), $walk, $deadline );
 		}
 		$stage['walk'] = $walk;
 		if ( ! $walk['done'] ) {
@@ -197,16 +197,20 @@ final class StageChecks {
 	 * Parcours du site vivant, en lecture seule, repris au curseur : fichiers changés ou supprimés par rapport à l'arbre final.
 	 *
 	 * @param array<string, array<string, mixed>>                                                         $tree
+	 * @param array<string, int>                                                                          $kept_live Chemins illisibles à la sauvegarde : le fichier vivant reste, il n'est ni supprimé ni changé.
 	 * @param array{after: string|null, seen: int, changed: int, deleted: int, ms: int, done: bool}       $walk
 	 * @return array{after: string|null, seen: int, changed: int, deleted: int, ms: int, done: bool}
 	 */
-	private function walk( array $tree, array $walk, int $deadline ): array {
+	private function walk( array $tree, array $kept_live, array $walk, int $deadline ): array {
 		$start  = hrtime( true );
 		$walker = new FileWalker( $this->site['abspath'], $this->site['walk_excluded'] );
 		$count  = 0;
 		foreach ( $walker->walk( $walk['after'] ) as $entry ) {
 			$walk['after'] = $entry['path'];
 			if ( 'file' !== $entry['type'] || RestoreExclusions::RESTORE !== $this->rules->verdict( $entry['path'] ) ) {
+				continue;
+			}
+			if ( isset( $kept_live[ $entry['path'] ] ) ) {
 				continue;
 			}
 			$kept = $tree[ $entry['path'] ] ?? null;
@@ -233,7 +237,7 @@ final class StageChecks {
 	 * Estimation de la bascule face au budget, puis rapport : des nombres et des codes.
 	 *
 	 * @param array<string, mixed>                                                   $stage
-	 * @param array{tree: array<string, array<string, mixed>>, unreadable_kept: int} $tree
+	 * @param array{tree: array<string, array<string, mixed>>, unreadable_kept: int, unreadable_paths: list<string>} $tree
 	 * @param array{after: string|null, seen: int, changed: int, deleted: int, ms: int, done: bool} $walk
 	 * @return array<string, mixed>
 	 * @throws RestoreRefused SWITCH_TOO_LONG.

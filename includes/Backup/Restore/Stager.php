@@ -479,7 +479,7 @@ final class Stager {
 	/**
 	 * Place nécessaire avant le premier blob : arbre final + tables neuves de la dernière sauvegarde.
 	 *
-	 * @param array{tree: array<string, array<string, mixed>>, unreadable_kept: int} $tree
+	 * @param array{tree: array<string, array<string, mixed>>, unreadable_kept: int, unreadable_paths: list<string>} $tree
 	 * @param Stage $stage
 	 */
 	private function require_disk( array $tree, array $stage ): bool {
@@ -618,7 +618,7 @@ final class Stager {
 	 * Arbre final de la chaîne. La complète vient en premier, chaque incrémentale a la précédente pour parent.
 	 *
 	 * @param list<Backup> $backups
-	 * @return array{tree: array<string, array<string, mixed>>, unreadable_kept: int}
+	 * @return array{tree: array<string, array<string, mixed>>, unreadable_kept: int, unreadable_paths: list<string>}
 	 */
 	private function tree( array $backups ): array {
 		$lists  = [];

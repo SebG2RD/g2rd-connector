@@ -155,6 +155,14 @@ final class RestoreManifestTest extends BackupTestCase {
 		yield 'unreadable' => [ 'unreadable', [ 'a.txt' => 0 ] ];
 	}
 
+	public function test_chemins_illisibles_gardes_pour_le_site_vivant(): void {
+		$ligne = static fn ( string $e ): array => [ 'kind' => 'file', 'size' => 1, 'mtime' => 1, 'mode' => 0644, 'sha256' => null, 'state' => $e ];
+		$final = RestoreManifest::final_tree( [ [ 'a.txt' => $ligne( 'stored' ), 'b.txt' => $ligne( 'unreadable' ) ] ] );
+		self::assertSame( [ 'b.txt' ], $final['unreadable_paths'] );
+		self::assertSame( 1, $final['unreadable_kept'] );
+		self::assertArrayNotHasKey( 'b.txt', $final['tree'] );
+	}
+
 	public function test_inchange_de_genre_different(): void {
 		$this->expectExceptionObject( new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ) );
 		RestoreManifest::final_tree(
