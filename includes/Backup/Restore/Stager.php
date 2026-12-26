@@ -46,6 +46,12 @@ final class Stager {
 	/** @var array<string, array<string, mixed>> Index relus, par identifiant de sauvegarde (le temps d'un appel). */
 	private array $indexes = [];
 
+	/** @var array<string, array<string, mixed>> Manifestes relus, par identifiant (le temps d'un appel, revue constat 4). */
+	private array $manifests = [];
+
+	/** @var array{tree: array<string, array<string, mixed>>, unreadable_kept: int, unreadable_paths: list<string>}|null Arbre final calculé une fois par appel. */
+	private ?array $tree = null;
+
 	/**
 	 * @param int $recheck_bytes Écart entre deux contrôles de place pendant l'écriture des blobs.
 	 */
@@ -87,7 +93,9 @@ final class Stager {
 		if ( [] === $backups ) {
 			throw new RestoreRefused( RestoreRefused::INDEX_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
-		$this->indexes = [];
+		$this->indexes   = [];
+		$this->manifests = [];
+		$this->tree      = null;
 		$this->verify_manifests( $stage['manifest_sha'] );
 		$this->truncate_staged( (int) $stage['staged_bytes'] );
 		do {
@@ -268,6 +276,8 @@ final class Stager {
 			throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$this->checks->head( $manifest['head'] );
+		$this->manifests = [];
+		$this->tree      = null;
 		$stage['manifest_sha'][ $backup['backup_id'] ] = (string) hash_file( 'sha256', $path );
 
 		$last = $stage['backup'] + 1 >= count( $backups );
@@ -647,7 +657,7 @@ final class Stager {
 	 * @return array{head: array<string, mixed>, tables: array<string, array{rows: int, create_sha256: string}>, files: array<string, array<string, mixed>>}
 	 */
 	private function manifest_of( array $backup ): array {
-		return RestoreManifest::read( $this->dir . '/manifest-' . $backup['backup_id'] . '.jsonl', $backup['backup_id'] );
+		return $this->manifests[ $backup['backup_id'] ] ??= RestoreManifest::read( $this->dir . '/manifest-' . $backup['backup_id'] . '.jsonl', $backup['backup_id'] );
 	}
 
 	/**
@@ -657,6 +667,9 @@ final class Stager {
 	 * @return array{tree: array<string, array<string, mixed>>, unreadable_kept: int, unreadable_paths: list<string>}
 	 */
 	private function tree( array $backups ): array {
+		if ( null !== $this->tree ) {
+			return $this->tree;
+		}
 		$lists  = [];
 		$parent = null;
 		foreach ( $backups as $rank => $backup ) {
@@ -668,7 +681,7 @@ final class Stager {
 			$parent  = $backup['backup_id'];
 		}
 
-		return RestoreManifest::final_tree( $lists );
+		return $this->tree = RestoreManifest::final_tree( $lists );
 	}
 
 	private function staged_path(): string {
