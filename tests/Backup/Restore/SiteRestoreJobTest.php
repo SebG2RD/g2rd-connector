@@ -552,6 +552,13 @@ final class SiteRestoreJobTest extends BackupTestCase {
 		}
 	}
 
+	public function test_extension_hors_du_site_ou_derriere_un_lien_refuse_le_depart(): void {
+		$this->settings( [ 'restore_enabled' => true, 'backup_enabled' => true ] );
+		$this->assert_refus( RestoreRefused::INTERNAL_ERROR, fn () => SiteRestoreCommands::run( 'restore_start', $this->demande(), $this->site_leger( [ 'connector_dir' => '' ] ) ) );
+		self::assertSame( 'idle', $this->etat()['phase'] );
+		$this->assert_refus( RestoreRefused::UNKNOWN, fn () => SiteRestoreCommands::run( 'restore_abort', [ 'restore_id' => self::RID ], $this->site_leger( [ 'connector_dir' => '' ] ) ) );
+	}
+
 	public function test_case_decochee_refuse_start_mais_pas_abort(): void {
 		$this->settings( [ 'restore_enabled' => false ] );
 		$this->assert_refus( RestoreRefused::DISABLED, fn () => SiteRestoreCommands::run( 'restore_start', $this->demande(), $this->site_leger() ) );

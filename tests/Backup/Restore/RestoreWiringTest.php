@@ -60,6 +60,13 @@ final class RestoreWiringTest extends BackupTestCase {
 		self::assertSame( [], $this->wpdb->queries, 'rien lu, rien verrouillé' );
 	}
 
+	public function test_extension_hors_d_abspath_donne_un_dossier_vide(): void {
+		// Dans les essais, G2RD_CONNECTOR_DIR (racine du dépôt) est hors d'ABSPATH (dossier temporaire).
+		$site = ( new \ReflectionMethod( CommandExecutor::class, 'restore_site' ) )->invoke( null );
+
+		self::assertSame( '', $site['connector_dir'] );
+	}
+
 	public function test_sauvegarde_refusee_pendant_une_restauration(): void {
 		$this->settings( [ 'backup_enabled' => true ] );
 		$this->wpdb->tables['wp_options'][ RestoreState::OPTION ] = (string) json_encode( [ 'v' => 1, 'rev' => 1, 'phase' => 'authorized', 'restore_id' => self::RID ] );

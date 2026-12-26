@@ -296,8 +296,28 @@ final class CommandExecutor {
 			'siteurl'       => (string) get_option( 'siteurl' ),
 			'home'          => (string) get_option( 'home' ),
 			'wp_version'    => (string) $wp_version,
-			'connector_dir' => trim( str_replace( wp_normalize_path( ABSPATH ), '', wp_normalize_path( G2RD_CONNECTOR_DIR ) ), '/' ),
+			'connector_dir' => self::connector_relative_dir(),
 		];
+	}
+
+	/**
+	 * Dossier de l'extension relatif à ABSPATH ; '' s'il est hors d'ABSPATH ou si un lien est sur son chemin
+	 * (la restauration, qui ne sait pas l'exclure de ce qu'elle remplace, est alors refusée au départ).
+	 */
+	private static function connector_relative_dir(): string {
+		$abspath = rtrim( wp_normalize_path( ABSPATH ), '/' ) . '/';
+		$dir     = rtrim( wp_normalize_path( G2RD_CONNECTOR_DIR ), '/' ) . '/';
+		if ( ! str_starts_with( $dir, $abspath ) ) {
+			return '';
+		}
+		$relative = trim( substr( $dir, strlen( $abspath ) ), '/' );
+		$real_dir = realpath( $abspath . $relative );
+		$real_abs = realpath( $abspath );
+		if ( '' === $relative || false === $real_dir || false === $real_abs || wp_normalize_path( $real_dir ) !== rtrim( wp_normalize_path( $real_abs ), '/' ) . '/' . $relative ) {
+			return '';
+		}
+
+		return $relative;
 	}
 
 	/**

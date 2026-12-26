@@ -37,6 +37,9 @@ final class SiteRestoreCommands {
 		if ( BackupSwitch::secondary_site() || ( 'restore_abort' !== $command && ! RestoreSwitch::enabled() ) ) {
 			throw new RestoreRefused( RestoreRefused::DISABLED ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
+		if ( 'restore_abort' !== $command && '' === ( $site['connector_dir'] ?? '' ) ) {
+			throw new RestoreRefused( RestoreRefused::INTERNAL_ERROR ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante : extension hors du dossier du site ou derrière un lien.
+		}
 		$now = time();
 
 		return self::locked(
