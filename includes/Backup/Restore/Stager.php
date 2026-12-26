@@ -104,7 +104,7 @@ final class Stager {
 				'db'       => $this->database( $backups, $stage ),
 				'files'    => $this->files( $backups, $stage ),
 				'dirs'     => $this->directories( $backups, $stage ),
-				default    => $this->checks->run( $backups, $stage, $this->tree( $backups ), $deadline ),
+				default    => $this->checks->run( $backups, $stage, $this->tree( $backups ), $deadline, $this->restores_files( $backups ) ),
 			};
 		} while ( ! $stage['done'] && time() < $deadline );
 
@@ -124,6 +124,22 @@ final class Stager {
 				throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			}
 		}
+	}
+
+	/**
+	 * La chaîne porte-t-elle des fichiers ? Même lecture que la portée contrôlée par SiteRestoreJob::assert_chain :
+	 * une portée `db` n'a aucun segment `files`, et la restauration ne doit alors toucher à aucun fichier vivant.
+	 *
+	 * @param list<Backup> $backups
+	 */
+	private function restores_files( array $backups ): bool {
+		foreach ( $backups as $backup ) {
+			if ( [] !== self::segments_of( $this->index( $backup ), 'files' ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
