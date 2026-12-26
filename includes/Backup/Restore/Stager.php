@@ -81,12 +81,14 @@ final class Stager {
 			'counts'       => [],
 			'warnings'     => [],
 			'dump'         => [],
+			'manifest_sha' => [],
 			'done'         => false,
 		];
 		if ( [] === $backups ) {
 			throw new RestoreRefused( RestoreRefused::INDEX_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$this->indexes = [];
+		$this->verify_manifests( $stage['manifest_sha'] );
 		$this->truncate_staged( (int) $stage['staged_bytes'] );
 		do {
 			$stage = match ( $stage['step'] ) {
@@ -99,6 +101,21 @@ final class Stager {
 		} while ( ! $stage['done'] && time() < $deadline );
 
 		return $stage;
+	}
+
+	/**
+	 * Les manifestes déjà validés n'ont pas changé sur le disque depuis (revue, constat 7) : relus à chaque tranche, ils sont recoupés avec l'empreinte gardée dans l'état.
+	 *
+	 * @param array<string, string> $known Empreinte SHA-256 par identifiant de sauvegarde.
+	 * @throws RestoreRefused PAYLOAD_INVALID.
+	 */
+	private function verify_manifests( array $known ): void {
+		foreach ( $known as $id => $sha ) {
+			$actual = is_file( $this->dir . '/manifest-' . $id . '.jsonl' ) ? hash_file( 'sha256', $this->dir . '/manifest-' . $id . '.jsonl' ) : false;
+			if ( false === $actual || ! hash_equals( (string) $sha, $actual ) ) {
+				throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+			}
+		}
 	}
 
 	/**
@@ -247,6 +264,7 @@ final class Stager {
 			throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$this->checks->head( $manifest['head'] );
+		$stage['manifest_sha'][ $backup['backup_id'] ] = (string) hash_file( 'sha256', $path );
 
 		$last = $stage['backup'] + 1 >= count( $backups );
 		$stage['backup'] = $last ? 0 : $stage['backup'] + 1;

@@ -363,6 +363,15 @@ final class StagerTest extends BackupTestCase {
 		$this->assert_refus( RestoreRefused::SITE_MISMATCH, fn () => $this->preparer( $this->stager(), [ $b ] ) );
 	}
 
+	public function test_manifeste_modifie_sur_le_disque_entre_deux_tranches_refuse(): void {
+		$b      = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'a.txt' => 'A' ] ] );
+		$stager = $this->stager();
+		$stage  = $stager->advance( [ $b ], [], time() - 1 ); // le manifeste est validé, l'empreinte gardée.
+		self::assertNotSame( [], $stage['manifest_sha'] );
+		file_put_contents( $this->dir . '/manifest-' . $b['backup_id'] . '.jsonl', "\n", FILE_APPEND );
+		$this->assert_refus( RestoreRefused::PAYLOAD_INVALID, fn () => $stager->advance( [ $b ], $stage, time() - 1 ) );
+	}
+
 	public function test_siteurl_different(): void {
 		$b = SauvegardeFabriquee::build( $this->dir, [ 'tables' => $this->options( 'https://autre.test' ) ] );
 		$this->assert_refus( RestoreRefused::SITE_MISMATCH, fn () => $this->preparer( $this->stager(), [ $b ] ) );
