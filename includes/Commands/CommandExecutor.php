@@ -35,6 +35,7 @@ use G2RD\Connector\Rollback\Core\ProtectedCoreUpdate;
 use G2RD\Connector\Rollback\ProtectedUpdate;
 use G2RD\Connector\Rollback\RestoreCommands;
 use G2RD\Connector\Rollback\Services;
+use G2RD\Connector\Support\SqlLike;
 use G2RD\Connector\Updates\PremiumUpdatesBridge;
 use Language_Pack_Upgrader;
 use Plugin_Upgrader;
@@ -1178,8 +1179,8 @@ final class CommandExecutor {
 		$expired_timeouts = (array) $wpdb->get_col(
 			$wpdb->prepare(
 				"SELECT option_name FROM {$wpdb->options}
-				 WHERE option_name LIKE %s AND option_value < %d",
-				'_transient_timeout_%',
+				 WHERE option_name LIKE %s ESCAPE '!' AND option_value < %d",
+				SqlLike::escape( '_transient_timeout_' ) . '%',
 				$now
 			)
 		);

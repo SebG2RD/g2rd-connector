@@ -29,6 +29,8 @@ declare(strict_types=1);
 
 namespace G2RD\Connector\Rest;
 
+use G2RD\Connector\Support\SqlLike;
+
 final class DbHealth {
 
 	/** Dernier calcul : option NON autochargée (seul l'inventaire la lit). */
@@ -136,8 +138,8 @@ final class DbHealth {
 			$expired_transients = (int) $wpdb->get_var(
 				$wpdb->prepare(
 					"SELECT COUNT(*) FROM {$wpdb->options}
-					 WHERE option_name LIKE %s AND option_value < %d",
-					'_transient_timeout_%',
+					 WHERE option_name LIKE %s ESCAPE '!' AND option_value < %d",
+					SqlLike::escape( '_transient_timeout_' ) . '%',
 					$now
 				)
 			);

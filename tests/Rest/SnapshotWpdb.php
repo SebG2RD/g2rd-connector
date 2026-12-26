@@ -68,7 +68,7 @@ final class SnapshotWpdb {
 		if ( str_contains( $query, "post_status = 'trash'" ) ) {
 			return (string) $this->trashed;
 		}
-		if ( str_contains( $query, '_transient_timeout_' ) ) {
+		if ( str_contains( $query, "LIKE '!_transient!_timeout!_%' ESCAPE '!'" ) ) {
 			return (string) $this->expired_transients;
 		}
 		if ( str_contains( $query, 'SUM(LENGTH(option_value))' ) ) {
