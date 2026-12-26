@@ -13,11 +13,11 @@ namespace G2RD\Connector\Tests\CommandRuns;
  *   - « UPDATE … WHERE option_name = %s AND option_value = %s » : une ligne modifiée
  *     seulement si la valeur en base est encore celle attendue ;
  *   - « DELETE … WHERE option_name = %s AND option_value = %s », sur le même principe ;
- *   - « SELECT option_name, option_value … WHERE option_name LIKE %s LIMIT %d » ;
+ *   - « SELECT option_name, option_value … WHERE option_name LIKE %s ESCAPE '!' LIMIT %d » ;
  *   - la même, avec en plus « AND ( option_value LIKE %s OR option_value LIKE %s ) »
  *     (exécutions non terminées, cherchées par le ramassage) ;
  *   - « SELECT option_name, SUBSTRING(option_value, 1, %d) AS option_head … WHERE
- *     option_name LIKE %s LIMIT %d » : le début de chaque valeur seulement (purge).
+ *     option_name LIKE %s ESCAPE '!' LIMIT %d » : le début de chaque valeur seulement (purge).
  * Plus la recherche de noms des tickets consommés (« SELECT option_name … LIKE »), que
  * uninstall.php lance avant de retirer les exécutions.
  *
@@ -109,7 +109,7 @@ final class FakeOptionsTable {
 	private array $prepared = [];
 
 	public function esc_like( string $text ): string {
-		return addcslashes( $text, '_%\\' );
+		throw new \LogicException( 'esc_like() appelé : motif échappé par \\, muet sous NO_BACKSLASH_ESCAPES (utiliser SqlLike::escape) : ' . $text );
 	}
 
 	public function prepare( string $query, mixed ...$args ): string {
@@ -212,7 +212,7 @@ final class FakeOptionsTable {
 	public function get_results( string $sql, string $output = 'OBJECT' ): array {
 		[ $template, $args ] = $this->receive( $sql );
 
-		if ( ARRAY_A === $output && $this->is( 'SELECT option_name, option_value FROM {options} WHERE option_name LIKE %s LIMIT %d', $template ) ) {
+		if ( ARRAY_A === $output && $this->is( 'SELECT option_name, option_value FROM {options} WHERE option_name LIKE %s ESCAPE \'!\' LIMIT %d', $template ) ) {
 			if ( $this->read_refused() ) {
 				return [];
 			}
@@ -220,7 +220,7 @@ final class FakeOptionsTable {
 			return $this->find( (string) $pattern, (int) $limit );
 		}
 
-		if ( ARRAY_A === $output && $this->is( 'SELECT option_name, option_value FROM {options} WHERE option_name LIKE %s AND ( option_value LIKE %s OR option_value LIKE %s ) LIMIT %d', $template ) ) {
+		if ( ARRAY_A === $output && $this->is( 'SELECT option_name, option_value FROM {options} WHERE option_name LIKE %s ESCAPE \'!\' AND ( option_value LIKE %s ESCAPE \'!\' OR option_value LIKE %s ESCAPE \'!\' ) LIMIT %d', $template ) ) {
 			if ( $this->read_refused() ) {
 				return [];
 			}
@@ -228,7 +228,7 @@ final class FakeOptionsTable {
 			return $this->find( (string) $pattern, (int) $limit, [ (string) $value_pattern, (string) $other_value_pattern ] );
 		}
 
-		if ( ARRAY_A === $output && $this->is( 'SELECT option_name, SUBSTRING(option_value, 1, %d) AS option_head FROM {options} WHERE option_name LIKE %s LIMIT %d', $template ) ) {
+		if ( ARRAY_A === $output && $this->is( 'SELECT option_name, SUBSTRING(option_value, 1, %d) AS option_head FROM {options} WHERE option_name LIKE %s ESCAPE \'!\' LIMIT %d', $template ) ) {
 			if ( $this->read_refused() ) {
 				return [];
 			}
@@ -259,7 +259,7 @@ final class FakeOptionsTable {
 	public function get_col( string $sql ): array {
 		[ $template, $args ] = $this->receive( $sql );
 
-		if ( ! $this->is( 'SELECT option_name FROM {options} WHERE option_name LIKE %s LIMIT %d', $template ) ) {
+		if ( ! $this->is( 'SELECT option_name FROM {options} WHERE option_name LIKE %s ESCAPE \'!\' LIMIT %d', $template ) ) {
 			throw new \LogicException( 'Recherche non prévue par le faux $wpdb : ' . $sql );
 		}
 
@@ -351,14 +351,14 @@ final class FakeOptionsTable {
 	}
 
 	/**
-	 * Motif LIKE (« % », « _ », échappés par « \ » comme esc_like()) → expression régulière.
+	 * Motif LIKE (« % », « _ », échappés par « ! » comme SqlLike::escape()) → expression régulière.
 	 */
 	private static function like_to_regex( string $pattern ): string {
 		$regex  = '';
 		$length = strlen( $pattern );
 		for ( $i = 0; $i < $length; $i++ ) {
 			$char = $pattern[ $i ];
-			if ( '\\' === $char && $i + 1 < $length ) {
+			if ( '!' === $char && $i + 1 < $length ) {
 				$regex .= preg_quote( $pattern[ ++$i ], '/' );
 			} elseif ( '%' === $char ) {
 				$regex .= '.*';

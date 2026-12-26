@@ -25,6 +25,8 @@ declare(strict_types=1);
 
 namespace G2RD\Connector\DirectLogin;
 
+use G2RD\Connector\Support\SqlLike;
+
 final class UsedTickets {
 
 	public const OPTION_PREFIX     = 'g2rd_login_used_';
@@ -77,8 +79,8 @@ final class UsedTickets {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- recherche par préfixe des tickets consommés (options non autochargées), aucun cache pertinent.
 		$names = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT %d",
-				$wpdb->esc_like( self::OPTION_PREFIX ) . '%',
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ESCAPE '!' LIMIT %d",
+				SqlLike::escape( self::OPTION_PREFIX ) . '%',
 				self::PURGE_BATCH
 			)
 		);

@@ -43,6 +43,7 @@ declare(strict_types=1);
 namespace G2RD\Connector\CommandRuns;
 
 use G2RD\Connector\Support\ArrayShape;
+use G2RD\Connector\Support\SqlLike;
 
 final class RunStore {
 
@@ -414,10 +415,10 @@ final class RunStore {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- recherche par préfixe d'options non autochargées, jamais lues par get_option() : aucun cache pertinent.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s AND ( option_value LIKE %s OR option_value LIKE %s ) LIMIT %d",
-				$wpdb->esc_like( self::OPTION_PREFIX ) . '%',
-				'%' . $wpdb->esc_like( '"state":"' . RunState::ACCEPTED . '"' ) . '%',
-				'%' . $wpdb->esc_like( '"state":"' . RunState::RUNNING . '"' ) . '%',
+				"SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s ESCAPE '!' AND ( option_value LIKE %s ESCAPE '!' OR option_value LIKE %s ESCAPE '!' ) LIMIT %d",
+				SqlLike::escape( self::OPTION_PREFIX ) . '%',
+				'%' . SqlLike::escape( '"state":"' . RunState::ACCEPTED . '"' ) . '%',
+				'%' . SqlLike::escape( '"state":"' . RunState::RUNNING . '"' ) . '%',
 				$limit
 			),
 			ARRAY_A
@@ -622,8 +623,8 @@ final class RunStore {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- recherche par préfixe d'options non autochargées, jamais lues par get_option() : aucun cache pertinent.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT %d",
-				$wpdb->esc_like( self::OPTION_PREFIX ) . '%',
+				"SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s ESCAPE '!' LIMIT %d",
+				SqlLike::escape( self::OPTION_PREFIX ) . '%',
 				self::SCAN_LIMIT
 			),
 			ARRAY_A
@@ -652,9 +653,9 @@ final class RunStore {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- recherche par préfixe d'options non autochargées, jamais lues par get_option() : aucun cache pertinent.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT option_name, SUBSTRING(option_value, 1, %d) AS option_head FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT %d",
+				"SELECT option_name, SUBSTRING(option_value, 1, %d) AS option_head FROM {$wpdb->options} WHERE option_name LIKE %s ESCAPE '!' LIMIT %d",
 				self::HEAD_BYTES,
-				$wpdb->esc_like( self::OPTION_PREFIX ) . '%',
+				SqlLike::escape( self::OPTION_PREFIX ) . '%',
 				self::SCAN_LIMIT
 			),
 			ARRAY_A
