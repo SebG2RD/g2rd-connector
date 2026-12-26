@@ -67,10 +67,11 @@ final class SauvegardeFabriquee {
 			'backup_id'           => null,
 			'site_ref'            => str_repeat( 'ab', 16 ),
 			'signing_key_id'      => str_repeat( 'cd', 8 ),
+			'site_secret'         => null,
 		];
 		$sodium  = new Sodium();
 		$hpke    = new Hpke( $sodium );
-		$site    = random_bytes( 32 );
+		$site    = null === $spec['site_secret'] ? random_bytes( 32 ) : (string) $spec['site_secret']; // site_secret : le banc R2-11 rouvre les clés avec le secret de site de test.
 		$raw_id  = null === $spec['backup_id'] ? random_bytes( 16 ) : (string) hex2bin( (string) $spec['backup_id'] );
 		$id      = bin2hex( $raw_id );
 		$layout  = self::layout( $spec );
