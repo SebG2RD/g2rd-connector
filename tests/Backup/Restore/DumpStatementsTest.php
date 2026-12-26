@@ -139,6 +139,10 @@ final class DumpStatementsTest extends TestCase {
 		yield 'UNION' => [ $debut . ' ENGINE=MyISAM UNION=(`wp_users`)' ];
 		yield 'moteur hors liste' => [ $debut . ' ENGINE=MEMORY' ];
 		yield 'sans moteur' => [ $debut ];
+		yield 'TABLE autre à la place du SELECT (MySQL 8.0.19+)' => [ $debut . ' ENGINE=InnoDB TABLE `wp_users`' ];
+		yield 'VALUES ROW à la place du SELECT (MySQL 8.0.19+)' => [ $debut . ' ENGINE=InnoDB VALUES ROW(1)' ];
+		yield 'option inconnue' => [ $debut . ' ENGINE=InnoDB TABLESPACE=ts' ];
+		yield 'texte avant les options' => [ $debut . ' IGNORE ENGINE=InnoDB' ];
 		yield 'point-virgule hors chaîne' => [ $debut . ' ENGINE=InnoDB; SELECT 1' ];
 	}
 
@@ -146,6 +150,12 @@ final class DumpStatementsTest extends TestCase {
 	public function test_create_piege_refuse_meme_avec_la_bonne_empreinte( string $create ): void {
 		$this->expectException( RestoreRefused::class );
 		$this->lire( $this->dump( $this->table( $create ) ), 7, $create, 0 );
+	}
+
+	public function test_create_options_usuelles_admises(): void {
+		$create = "CREATE TABLE `wp_options` (\n  `a` int\n) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci ROW_FORMAT=DYNAMIC COMMENT='l''avis'";
+
+		self::assertSame( [ 'wp_options' => 0 ], $this->lire( $this->dump( $this->table( $create ) ), 7, $create, 0 )['tables'] );
 	}
 
 	public function test_create_partitionne_a_moteurs_admis(): void {

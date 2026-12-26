@@ -32,6 +32,18 @@ final class DumpStatements {
 
 	private const FORBIDDEN_IN_CREATE = [ 'select', 'directory', 'connection', 'union' ];
 
+	/** Une option de table admise après la parenthèse fermante (liste fermée, revue constat 8) ; la valeur d'un COMMENT, une chaîne, est déjà effacée du texte. */
+	private const TABLE_OPTION = '(?:(?:default\s++)?(?:charset|character\s++set)\s*+=\s*+[a-z0-9_]++|(?:collate|engine|row_format)\s*+=\s*+[a-z0-9_]++|(?:auto_increment|key_block_size|stats_persistent|stats_auto_recalc|stats_sample_pages|checksum|delay_key_write|pack_keys|min_rows|max_rows|avg_row_length)\s*+=\s*+(?:[0-9]++|default)|comment\s*+=)';
+
+	/** Une définition de partition : nom (déjà effacé s'il était entre accents graves), bornes, moteur. */
+	private const PARTITION_DEF = 'partition(?:\s++(?!engine\b|values\b)[a-z0-9_]++)?(?:\s++values\s++(?:less\s++than\s*+\([0-9a-z_,\s]*+\)|in\s*+\([0-9,\s]*+\)))?(?:\s++engine\s*+=\s*+[a-z0-9_]++)?';
+
+	/** Partitionnement par HASH ou KEY, en clair (SHOW CREATE TABLE le met en commentaire exécutable, refusé plus haut). */
+	private const PARTITIONING = 'partition\s++by\s++(?:linear\s++)?(?:hash|key)\s*+\([a-z0-9_\s,]*+\)(?:\s++partitions\s++[0-9]++)?(?:\s*+\(\s*+' . self::PARTITION_DEF . '(?:\s*+,\s*+' . self::PARTITION_DEF . ')*+\s*+\))?';
+
+	/** Tout ce qui suit la parenthèse fermante : des options de la liste puis un partitionnement, rien d'autre (`TABLE autre`, `VALUES ROW(…)` de MySQL 8.0.19+ sont refusés). */
+	private const TABLE_TAIL = '/^\s*+(?:' . self::TABLE_OPTION . '(?:\s++' . self::TABLE_OPTION . ')*+)?(?:\s*+' . self::PARTITIONING . ')?\s*+$/';
+
 	private const HEX_DIGITS = '0123456789abcdef';
 
 	private const CHARSET_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -313,6 +325,10 @@ final class DumpStatements {
 		if ( ' (' !== substr( $s, $at, 2 ) || strlen( $bare ) !== strcspn( $bare, "'`\";#" ) || str_contains( $bare, '/*' ) || str_contains( $bare, '--' ) ) {
 			$this->refuse();
 		}
+		$tail = self::after_columns( $bare );
+		if ( null === $tail || 1 !== preg_match( self::TABLE_TAIL, $tail ) ) {
+			$this->refuse();
+		}
 		foreach ( self::FORBIDDEN_IN_CREATE as $word ) {
 			if ( 0 !== preg_match( '/\b' . $word . '\b/', $bare ) ) {
 				$this->refuse();
@@ -333,6 +349,29 @@ final class DumpStatements {
 		if ( 0 !== preg_match( '/\bforeign\s+key\b/', $bare ) ) {
 			$this->foreign_keys = true;
 		}
+	}
+
+	/**
+	 * Ce qui suit la parenthèse fermante de la liste des colonnes (parenthèses appariées sur le texte
+	 * hors chaînes et identifiants), null si elles ne s'apparient pas.
+	 *
+	 * @param string $bare CREATE hors chaînes et identifiants, en minuscules.
+	 */
+	private static function after_columns( string $bare ): ?string {
+		$open = strpos( $bare, '(' );
+		if ( false === $open ) {
+			return null;
+		}
+		$depth = 0;
+		for ( $i = $open, $n = strlen( $bare ); $i < $n; $i++ ) {
+			if ( '(' === $bare[ $i ] ) {
+				++$depth;
+			} elseif ( ')' === $bare[ $i ] && 0 === --$depth ) {
+				return substr( $bare, $i + 1 );
+			}
+		}
+
+		return null;
 	}
 
 	/**
