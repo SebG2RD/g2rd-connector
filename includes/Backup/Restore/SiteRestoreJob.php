@@ -29,6 +29,7 @@ use G2RD\Connector\Backup\Run\BackupJob;
 use G2RD\Connector\Backup\Run\WorkDir;
 use G2RD\Connector\Backup\State\BackupState;
 use G2RD\Connector\Settings;
+use G2RD\Connector\Support\ArrayShape;
 
 /**
  * @phpstan-type State array<string, mixed>
@@ -273,7 +274,7 @@ final class SiteRestoreJob {
 		$scope   = $payload['scope'] ?? null;
 		$listed  = $payload['backups'] ?? null;
 		$backups = [];
-		if ( null === $id || ! in_array( $scope, self::SCOPES, true ) || ! is_array( $listed ) || ! array_is_list( $listed ) || count( $listed ) < 1 || count( $listed ) > 2 ) {
+		if ( null === $id || ! in_array( $scope, self::SCOPES, true ) || ! is_array( $listed ) || ! ArrayShape::is_list( $listed ) || count( $listed ) < 1 || count( $listed ) > 2 ) {
 			throw new RestoreRefused( RestoreRefused::INVALID_PAYLOAD ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		foreach ( $listed as $position => $entry ) {
@@ -392,7 +393,7 @@ final class SiteRestoreJob {
 		if ( null === $key ) {
 			throw new RestoreRefused( RestoreRefused::ATTESTATION_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
-		if ( ! is_array( $entries ) || ! array_is_list( $entries ) || count( $entries ) !== count( $backups ) ) {
+		if ( ! is_array( $entries ) || ! ArrayShape::is_list( $entries ) || count( $entries ) !== count( $backups ) ) {
 			throw new RestoreRefused( RestoreRefused::INVALID_PAYLOAD ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$origin   = null;
@@ -484,7 +485,7 @@ final class SiteRestoreJob {
 	 * @throws RestoreRefused INDEX_INVALID.
 	 */
 	private static function resealed( mixed $listed, int $count ): array {
-		if ( ! is_array( $listed ) || ! array_is_list( $listed ) || count( $listed ) !== $count ) {
+		if ( ! is_array( $listed ) || ! ArrayShape::is_list( $listed ) || count( $listed ) !== $count ) {
 			throw new RestoreRefused( RestoreRefused::INDEX_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$out = [];
@@ -515,7 +516,7 @@ final class SiteRestoreJob {
 	 */
 	private function fetch( ?string $raw, array $state, array $payload, int $step ): array {
 		$urls = $payload['urls'] ?? null;
-		if ( ! is_array( $urls ) || ! array_is_list( $urls ) || [] === $urls || count( $urls ) > self::MAX_URLS ) {
+		if ( ! is_array( $urls ) || ! ArrayShape::is_list( $urls ) || [] === $urls || count( $urls ) > self::MAX_URLS ) {
 			throw new RestoreRefused( RestoreRefused::INVALID_PAYLOAD ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$indexes = $this->read_indexes( $state );

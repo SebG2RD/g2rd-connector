@@ -109,6 +109,9 @@ final class RestoreDir {
 	 * puis `restore/` s'il est vide. Un dossier étranger, un fichier étranger et `rp/` restent.
 	 */
 	public static function remove_all(): void {
+		if ( ! is_dir( WorkDir::path() ) ) {
+			return; // aucun dossier de travail : rien à retirer (les sels ne sont pas lus).
+		}
 		$base = WorkDir::private_dir();
 		$root = $base . '/restore';
 		if ( ! is_dir( $root ) || WorkDir::link_between( $base, $root ) ) {
