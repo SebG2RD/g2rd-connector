@@ -263,7 +263,15 @@ final class Stager {
 	 * @return Stage
 	 */
 	private function after_manifest( array $backups, array $stage ): array {
-		if ( 'db' === $stage['step'] && [] === self::segments_of( $this->index( $backups[ $stage['backup'] ] ), 'db' ) ) {
+		if ( 'db' !== $stage['step'] ) {
+			return $stage;
+		}
+		$backup = $backups[ $stage['backup'] ];
+		$empty  = [] === self::segments_of( $this->index( $backup ), 'db' );
+		if ( $empty !== ( [] === $this->manifest_of( $backup )['tables'] ) ) { // des tables sans segment `db`, ou un segment sans table : index et manifeste se contredisent (revue, constat 6).
+			throw new RestoreRefused( RestoreRefused::INDEX_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+		if ( $empty ) {
 			$stage = $this->enter_files( $backups, $stage );
 		}
 
@@ -327,9 +335,10 @@ final class Stager {
 			);
 		}
 		$done = $dump->finish();
+		if ( $stage['backup'] + 1 >= count( $backups ) ) { // comparé ici, sur la dernière : les valeurs, sans borne, ne passent pas dans l'état (revue, constat 6).
+			$this->checks->compare_urls( $urls );
+		}
 		$stage['dump'][ $backup['backup_id'] ] = [
-			'siteurl'      => $urls['siteurl'] ?? null,
-			'home'         => $urls['home'] ?? null,
 			'foreign_keys' => $done['foreign_keys'],
 			'tables'       => count( $done['tables'] ),
 			'db_bytes'     => $bytes,

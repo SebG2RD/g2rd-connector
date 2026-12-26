@@ -60,6 +60,7 @@ final class SauvegardeFabriquee {
 			'raw_lines'           => [],
 			'unlisted'            => [],
 			'twice'               => [],
+			'no_dump'             => false,
 			'records_per_segment' => 0,
 			'head'                => [],
 			'secret'              => random_bytes( 32 ),
@@ -77,7 +78,7 @@ final class SauvegardeFabriquee {
 		$streams = [];
 
 		[ $dump, $tables ] = self::dump( $spec );
-		if ( '' !== $dump ) {
+		if ( '' !== $dump && ! $spec['no_dump'] ) { // no_dump : les tables restent au manifeste, sans segment `db`.
 			$kinds[]   = 'db';
 			$streams[] = static function ( PayloadWriter $w ) use ( $dump ): void {
 				for ( $at = 0; $at < strlen( $dump ); $at += 65536 ) {

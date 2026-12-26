@@ -346,6 +346,23 @@ final class StagerTest extends BackupTestCase {
 		$this->assert_refus( RestoreRefused::MULTISITE_UNSUPPORTED, fn () => $this->preparer( $this->stager( [ 'multisite' => true ] ), [ $b ] ) );
 	}
 
+	public function test_tables_au_manifeste_sans_segment_db_refusees(): void {
+		$b = SauvegardeFabriquee::build( $this->dir, [ 'tables' => $this->options(), 'no_dump' => true, 'files' => [ 'a.txt' => 'A' ] ] );
+		$this->assert_refus( RestoreRefused::INDEX_INVALID, fn () => $this->preparer( $this->stager(), [ $b ] ) );
+	}
+
+	public function test_segment_db_sans_table_au_manifeste_refuse(): void {
+		$b = SauvegardeFabriquee::build( $this->dir, [ 'raw_dump_tail' => "-- rien\n" ] );
+		$this->assert_refus( RestoreRefused::INDEX_INVALID, fn () => $this->preparer( $this->stager(), [ $b ] ) );
+	}
+
+	public function test_home_different(): void {
+		$tables = $this->options();
+		$tables['wp_options']['rows'][1][2] = 'https://autre.test';
+		$b = SauvegardeFabriquee::build( $this->dir, [ 'tables' => $tables ] );
+		$this->assert_refus( RestoreRefused::SITE_MISMATCH, fn () => $this->preparer( $this->stager(), [ $b ] ) );
+	}
+
 	public function test_siteurl_different(): void {
 		$b = SauvegardeFabriquee::build( $this->dir, [ 'tables' => $this->options( 'https://autre.test' ) ] );
 		$this->assert_refus( RestoreRefused::SITE_MISMATCH, fn () => $this->preparer( $this->stager(), [ $b ] ) );

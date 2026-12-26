@@ -95,6 +95,18 @@ final class StageChecks {
 	}
 
 	/**
+	 * `siteurl` et `home` du dump contre ceux du site : absents ou différents, la restauration est refusée.
+	 *
+	 * @param array<string, string> $urls Valeurs lues dans la table d'options du dump.
+	 * @throws RestoreRefused SITE_MISMATCH.
+	 */
+	public function compare_urls( array $urls ): void {
+		if ( ( $urls['siteurl'] ?? null ) !== $this->site['siteurl'] || ( $urls['home'] ?? null ) !== $this->site['home'] ) {
+			throw new RestoreRefused( RestoreRefused::SITE_MISMATCH ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+	}
+
+	/**
 	 * Refus d'une différence entre la sauvegarde et le site.
 	 *
 	 * @param array{head: array<string, mixed>, tables: array<string, array{rows: int, create_sha256: string}>, files: array<string, array<string, mixed>>} $manifest
@@ -103,10 +115,10 @@ final class StageChecks {
 	 */
 	private function compare( array $manifest, ?array $dump ): void {
 		$site = $this->site;
+		if ( ( [] === $manifest['tables'] ) !== ( null === $dump ) ) { // le dump lu et les tables du manifeste doivent aller ensemble.
+			throw new RestoreRefused( RestoreRefused::INDEX_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
 		if ( null !== $dump ) {
-			if ( null === $dump['siteurl'] || null === $dump['home'] || $dump['siteurl'] !== $site['siteurl'] || $dump['home'] !== $site['home'] ) {
-				throw new RestoreRefused( RestoreRefused::SITE_MISMATCH ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
-			}
 			if ( true === $dump['foreign_keys'] ) {
 				throw new RestoreRefused( RestoreRefused::RETURN_POINT_IMPOSSIBLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			}
