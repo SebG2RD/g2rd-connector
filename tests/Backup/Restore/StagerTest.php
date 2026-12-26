@@ -300,6 +300,48 @@ final class StagerTest extends BackupTestCase {
 		self::assertSame( 2, $stage['report']['excluded'] );
 	}
 
+	public function test_fichiers_exclus_non_comptes_ajoutes(): void {
+		// Banc R2-11, défaut 3 : le connecteur et wp-config.php ne sont jamais restaurés, donc jamais « ajoutés ».
+		$b     = SauvegardeFabriquee::build(
+			$this->dir,
+			[
+				'files' => [
+					'wp-config.php'                           => '<?php // secret',
+					'wp-content/plugins/g2rd-connector/x.php' => '<?php',
+					'ok.txt'                                  => 'ok',
+				],
+			]
+		);
+		$stage = $this->preparer( $this->stager(), [ $b ] );
+
+		self::assertSame( 1, $stage['report']['files_added'], 'seul ok.txt serait ajouté' );
+	}
+
+	public function test_portee_db_ne_compte_aucun_fichier_vivant_supprime(): void {
+		// Banc R2-11, défaut 1 : une sauvegarde de base seule ne retire, ne change ni n'ajoute aucun fichier vivant.
+		mkdir( $this->site . '/wp-content/uploads', 0777, true );
+		file_put_contents( $this->site . '/wp-content/uploads/vivant.txt', 'vivant' );
+		file_put_contents( $this->site . '/index.php', '<?php' );
+		$b     = SauvegardeFabriquee::build( $this->dir, [ 'tables' => $this->options() ] );
+		$stage = $this->preparer( $this->stager(), [ $b ] );
+
+		self::assertSame( 0, $stage['report']['files_deleted'] );
+		self::assertSame( 0, $stage['report']['files_changed'] );
+		self::assertSame( 0, $stage['report']['files_added'] );
+		self::assertSame( 1, $stage['report']['tables'] );
+		self::assertSame( [], glob( $this->dir . '/f/*' ) ?: [], 'aucun fichier préparé' );
+	}
+
+	public function test_portee_complete_compte_toujours_le_fichier_vivant_en_trop(): void {
+		// Garde-fou : la correction de la portée `db` ne désactive pas le parcours des portées avec fichiers.
+		file_put_contents( $this->site . '/en-trop.txt', 'vivant' );
+		$b     = SauvegardeFabriquee::build( $this->dir, [ 'tables' => $this->options(), 'files' => [ 'ok.txt' => 'ok' ] ] );
+		$stage = $this->preparer( $this->stager(), [ $b ] );
+
+		self::assertSame( 1, $stage['report']['files_deleted'] );
+		self::assertSame( 1, $stage['report']['files_added'] );
+	}
+
 	public function test_lien_symbolique_compte_jamais_recree(): void {
 		$b     = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'ok.txt' => 'ok' ], 'links' => [ 'raccourci' => 'ok.txt' ] ] );
 		$stage = $this->preparer( $this->stager(), [ $b ] );

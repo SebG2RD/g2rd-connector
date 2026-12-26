@@ -63,10 +63,11 @@ final class StageChecks {
 	 * @param list<array{backup_id: string}>                                        $backups
 	 * @param array<string, mixed>                                                  $stage
 	 * @param array{tree: array<string, array<string, mixed>>, unreadable_kept: int, unreadable_paths: list<string>} $tree
+	 * @param bool                                                                  $with_files Vrai si la chaîne porte des fichiers ; faux (portée `db`) : le site vivant n'est pas parcouru, aucun fichier n'est compté ajouté, changé ni supprimé.
 	 * @return array<string, mixed>
 	 * @throws RestoreRefused
 	 */
-	public function run( array $backups, array $stage, array $tree, int $deadline ): array {
+	public function run( array $backups, array $stage, array $tree, int $deadline, bool $with_files = true ): array {
 		$last = $backups[ count( $backups ) - 1 ]['backup_id'];
 		$walk = $stage['walk'] ?? null;
 		if ( null === $walk ) {
@@ -80,7 +81,7 @@ final class StageChecks {
 				'changed' => 0,
 				'deleted' => 0,
 				'ms' => 0,
-				'done' => false,
+				'done' => ! $with_files, // portée `db` : sans fichier restauré, rien dans le site vivant ne peut être « supprimé ».
 			];
 		}
 		if ( ! $walk['done'] ) {
@@ -89,6 +90,10 @@ final class StageChecks {
 		$stage['walk'] = $walk;
 		if ( ! $walk['done'] ) {
 			return $stage;
+		}
+
+		if ( ! $with_files ) {
+			$tree['tree'] = []; // portée `db` : aucun fichier restauré à compter.
 		}
 
 		return $this->finish( $stage, $tree, $walk );
@@ -272,8 +277,9 @@ final class StageChecks {
 	private function finish( array $stage, array $tree, array $walk ): array {
 		$files = 0;
 		$bytes = 0;
-		foreach ( $tree['tree'] as $entry ) {
-			if ( 'file' === $entry['kind'] ) {
+		foreach ( $tree['tree'] as $path => $entry ) {
+			// Comme le parcours du site : le connecteur, wp-config.php et les dossiers de travail ne sont jamais restaurés, donc jamais « ajoutés ».
+			if ( 'file' === $entry['kind'] && RestoreExclusions::RESTORE === $this->rules->verdict( (string) $path ) ) {
 				++$files;
 				$bytes += $entry['size'];
 			}
