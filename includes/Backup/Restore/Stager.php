@@ -216,6 +216,10 @@ final class Stager {
 				throw new RestoreRefused( RestoreRefused::INTEGRITY_FAILED ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			} catch ( PayloadError ) {
 				throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+			} catch ( RestoreRefused $refused ) {
+				throw $refused;
+			} catch ( \Throwable ) { // clé de longueur fausse, lecture imbriquée : l'exception porte la clé secrète en argument, elle ne remonte jamais (revue, constat 10).
+				throw new RestoreRefused( RestoreRefused::STORE_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			}
 		} finally {
 			fclose( $in ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose

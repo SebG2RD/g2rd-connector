@@ -188,7 +188,7 @@ final class SegmentReader {
 	 * @throws FormatError               SEAL_OPEN_FAILED ; KEY_COMMITMENT_MISMATCH ; CRYPTO_UNAVAILABLE ; BAD_PUBLIC_KEY.
 	 * @throws \InvalidArgumentException Clé secrète qui n'a pas 32 octets : erreur de programmation.
 	 */
-	public function open_resealed_key( SegmentHeader $header, string $ephemeral_secret, string $enc, string $sealed_dek ): string {
+	public function open_resealed_key( SegmentHeader $header, #[\SensitiveParameter] string $ephemeral_secret, string $enc, string $sealed_dek ): string {
 		$aad      = $header->backup_id() . pack( 'N', $header->segment_index() ) . pack( 'N', $header->site_key_version() );
 		$data_key = $this->hpke->open( $ephemeral_secret, $enc, self::RESEAL_INFO, $aad, $sealed_dek );
 		if ( null === $data_key ) {
@@ -212,7 +212,7 @@ final class SegmentReader {
 	 * @throws \LogicException            Lecture imbriquée sur le même lecteur.
 	 * @throws FormatError                Premier refus, dans l'ordre du contrat ; CRYPTO_UNAVAILABLE.
 	 */
-	public function decrypt_resealed( $in, string $ephemeral_secret, string $enc, string $sealed_dek, \Closure $sink ): array {
+	public function decrypt_resealed( $in, #[\SensitiveParameter] string $ephemeral_secret, string $enc, string $sealed_dek, \Closure $sink ): array {
 		return $this->decrypt_with( $in, $sink, fn ( SegmentHeader $header ): string => $this->open_resealed_key( $header, $ephemeral_secret, $enc, $sealed_dek ) );
 	}
 

@@ -372,6 +372,19 @@ final class StagerTest extends BackupTestCase {
 		$this->assert_refus( RestoreRefused::PAYLOAD_INVALID, fn () => $stager->advance( [ $b ], $stage, time() - 1 ) );
 	}
 
+	public function test_cle_secrete_de_longueur_fausse_refus_constant_sans_la_cle(): void {
+		$b           = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'a.txt' => 'A' ] ] );
+		$b['secret'] = 'cle-trop-courte-SECRET';
+		try {
+			$this->preparer( $this->stager(), [ $b ] );
+			self::fail( 'Un refus était attendu.' );
+		} catch ( RestoreRefused $e ) {
+			self::assertSame( RestoreRefused::STORE_UNAVAILABLE, $e->reason_code() );
+			self::assertNull( $e->getPrevious() );
+			self::assertStringNotContainsString( 'SECRET', $e->getMessage() . $e->getTraceAsString() );
+		}
+	}
+
 	public function test_siteurl_different(): void {
 		$b = SauvegardeFabriquee::build( $this->dir, [ 'tables' => $this->options( 'https://autre.test' ) ] );
 		$this->assert_refus( RestoreRefused::SITE_MISMATCH, fn () => $this->preparer( $this->stager(), [ $b ] ) );
