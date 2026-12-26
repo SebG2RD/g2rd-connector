@@ -213,6 +213,9 @@ final class SiteRestoreJob {
 		}
 		$started = (int) ( hrtime( true ) / 1000000 );
 		try {
+			if ( '' === ( $this->site['connector_dir'] ?? '' ) ) {
+				throw new RestoreRefused( RestoreRefused::INTERNAL_ERROR ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante : extension hors du site ; la restauration est close (revue 3, B).
+			}
 			$this->assert_dir( $state );
 			$state          = match ( $action ) {
 				'authorize' => $this->authorize( $loaded['raw'], $state, $payload, $step, $now ),
@@ -309,7 +312,9 @@ final class SiteRestoreJob {
 	private function new_key( array $backup, string $signing_secret, int $now ): array {
 		$secret = random_bytes( 32 );
 		$public = $this->sodium->x25519_base( $secret );
-		$sealed = Settings::encrypt_token( bin2hex( $secret ) );
+		$hex    = bin2hex( $secret );
+		$sealed = Settings::encrypt_token( $hex );
+		$this->sodium->wipe( $hex );
 		$this->sodium->wipe( $secret );
 		if ( ! str_starts_with( $sealed, 'enc:' ) ) {
 			throw new RestoreRefused( RestoreRefused::INTERNAL_ERROR ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
@@ -574,34 +579,37 @@ final class SiteRestoreJob {
 	private function stage( ?string $raw, array $state, int $step, int $now ): array {
 		$this->read_indexes( $state );
 		$backups = [];
-		foreach ( (array) $state['backups'] as $backup ) {
-			$resealed = [];
-			foreach ( (array) $backup['resealed'] as $n => $item ) {
-				$resealed[ (int) $n ] = [
-					'enc'        => (string) hex2bin( $item['enc'] ),
-					'sealed_dek' => (string) hex2bin( $item['sealed_dek'] ),
+		$secret  = '';
+		try {
+			foreach ( (array) $state['backups'] as $backup ) {
+				$resealed = [];
+				foreach ( (array) $backup['resealed'] as $n => $item ) {
+					$resealed[ (int) $n ] = [
+						'enc'        => (string) hex2bin( $item['enc'] ),
+						'sealed_dek' => (string) hex2bin( $item['sealed_dek'] ),
+					];
+				}
+				$hex    = Settings::decrypt_token( (string) $backup['ephemeral']['secret_enc'] );
+				$secret = hex2bin( $hex );
+				$this->sodium->wipe( $hex );
+				if ( false === $secret || 32 !== strlen( $secret ) ) {
+					throw new RestoreRefused( RestoreRefused::INTERNAL_ERROR ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+				}
+				$backups[] = [
+					'backup_id'    => $backup['backup_id'],
+					'index_sha256' => $backup['index_sha256'],
+					'resealed'     => $resealed,
+					'secret'       => $secret,
 				];
 			}
-			$secret = hex2bin( Settings::decrypt_token( (string) $backup['ephemeral']['secret_enc'] ) );
-			if ( false === $secret || 32 !== strlen( $secret ) ) {
-				throw new RestoreRefused( RestoreRefused::INTERNAL_ERROR ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
-			}
-			$backups[] = [
-				'backup_id'    => $backup['backup_id'],
-				'index_sha256' => $backup['index_sha256'],
-				'resealed'     => $resealed,
-				'secret'       => $secret,
-			];
-		}
-		$stager = ( $this->stager )( (string) $state['dir'], $this->site, (string) $state['restore_id'] );
-		try {
+			$stager = ( $this->stager )( (string) $state['dir'], $this->site, (string) $state['restore_id'] );
 			$stage = $stager->advance( $backups, (array) $state['stage'], time() + self::slice_seconds() );
 		} finally {
-			// Secrets éphémères en clair : effacés de la mémoire dès la tranche finie, refus compris (revue 2, constat 11).
+			// Secrets éphémères en clair (octets et chaîne hexadécimale) effacés dès la tranche finie, refus compris ; le try couvre aussi le déchiffrement (revues 2 et 3).
 			foreach ( array_keys( $backups ) as $i ) {
 				$this->sodium->wipe( $backups[ $i ]['secret'] );
 			}
-			if ( isset( $secret ) ) {
+			if ( is_string( $secret ) ) {
 				$this->sodium->wipe( $secret );
 			}
 		}

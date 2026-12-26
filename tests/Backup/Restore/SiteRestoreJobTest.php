@@ -132,7 +132,7 @@ final class SiteRestoreJobTest extends BackupTestCase {
 		];
 	}
 
-	private function job( ?\Closure $free = null, bool $vrai_telechargeur = false ): SiteRestoreJob {
+	private function job( ?\Closure $free = null, bool $vrai_telechargeur = false, array $site_over = [] ): SiteRestoreJob {
 		$telecharger = $vrai_telechargeur ? null : function ( string $url, array $origin, string $file, int $bytes, string $sha256, int $timeout ): void {
 			$this->appels[] = compact( 'url', 'origin', 'bytes', 'sha256' );
 			copy( $this->source . '/' . basename( (string) wp_parse_url( $url, PHP_URL_PATH ) ), $file );
@@ -162,7 +162,7 @@ final class SiteRestoreJobTest extends BackupTestCase {
 			return new Stager( new SegmentReader( new Hpke( new Sodium() ) ), $rules, $dir, new DiskBudget( $dir, static fn (): ?int => PHP_INT_MAX >> 2 ), $checks );
 		};
 
-		return new SiteRestoreJob( new Sodium(), $this->site_leger(), $telecharger, [ sodium_crypto_sign_publickey( $this->service ) ], $stager, $free ?? static fn (): ?int => PHP_INT_MAX >> 2 );
+		return new SiteRestoreJob( new Sodium(), $this->site_leger( $site_over ), $telecharger, [ sodium_crypto_sign_publickey( $this->service ) ], $stager, $free ?? static fn (): ?int => PHP_INT_MAX >> 2 );
 	}
 
 	/** @return array<string, mixed> */
@@ -557,6 +557,18 @@ final class SiteRestoreJobTest extends BackupTestCase {
 		$this->assert_refus( RestoreRefused::INTERNAL_ERROR, fn () => SiteRestoreCommands::run( 'restore_start', $this->demande(), $this->site_leger( [ 'connector_dir' => '' ] ) ) );
 		self::assertSame( 'idle', $this->etat()['phase'] );
 		$this->assert_refus( RestoreRefused::UNKNOWN, fn () => SiteRestoreCommands::run( 'restore_abort', [ 'restore_id' => self::RID ], $this->site_leger( [ 'connector_dir' => '' ] ) ) );
+	}
+
+	public function test_extension_perdue_en_cours_de_route_clot_la_restauration(): void {
+		$this->settings( [ 'restore_enabled' => true, 'backup_enabled' => true ] );
+		$this->job()->start( $this->demande(), self::NOW );
+		$this->fabriquer( 0 );
+		$charge = $this->autoriser_charge( 1 );
+		$this->assert_refus( RestoreRefused::INTERNAL_ERROR, fn () => $this->job( null, false, [ 'connector_dir' => '' ] )->step( $charge, self::NOW ) );
+		$etat = $this->etat();
+		self::assertSame( 'failed', $etat['phase'] );
+		self::assertSame( 'restore_internal_error', $etat['last']['code'] );
+		self::assertDirectoryDoesNotExist( $this->dossier() );
 	}
 
 	public function test_case_decochee_refuse_start_mais_pas_abort(): void {
