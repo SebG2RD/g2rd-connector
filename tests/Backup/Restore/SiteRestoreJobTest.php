@@ -600,8 +600,12 @@ final class SiteRestoreJobTest extends BackupTestCase {
 		$charge['urls'][0]['url']  = 'https://evil.example/g2rd-backups-test/seg.g2bk?X-Amz-Signature=aa';
 		$charge['urls'][0]['host'] = 'evil.example';
 		$this->assert_refus( RestoreRefused::URL_REFUSED, fn () => $job->step( $charge, self::NOW ) );
-		self::assertSame( 'failed', $this->etat()['phase'] );
+		self::assertSame( 'authorized', $this->etat()['phase'], 'une adresse refusée ne clôt pas la restauration' );
+		self::assertDirectoryExists( $this->dossier() );
 		self::assertSame( [], $this->appels );
+		// Le manager renvoie de bonnes adresses pour le même pas : la restauration continue.
+		$suite = $this->job()->step( $this->fetch_charge( 2 ), self::NOW );
+		self::assertSame( 'fetching', $suite['phase'] );
 	}
 
 	public function test_place_insuffisante_au_premier_fetch(): void {

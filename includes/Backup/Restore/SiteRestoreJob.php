@@ -223,7 +223,8 @@ final class SiteRestoreJob {
 			// Moteur de chiffrement indisponible : une panne n'est ni une signature fausse ni un échec durable.
 			throw new RestoreRefused( RestoreRefused::STORE_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		} catch ( RestoreRefused $refusal ) {
-			if ( null === $refusal->retry_after() && RestoreRefused::INVALID_PAYLOAD !== $refusal->reason_code() ) {
+			// URL_REFUSED (adresse expirée, 403) ne clôt pas : les segments déjà reçus restent, le manager renvoie de nouvelles adresses pour le même pas (revue 2, constat 5).
+			if ( null === $refusal->retry_after() && ! in_array( $refusal->reason_code(), [ RestoreRefused::INVALID_PAYLOAD, RestoreRefused::URL_REFUSED ], true ) ) {
 				$again = self::load();
 				self::close( $again['raw'], $again['state'], RestoreState::FAILED, $refusal->reason_code(), $now );
 			}
