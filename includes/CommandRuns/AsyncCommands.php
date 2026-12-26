@@ -46,6 +46,9 @@ final class AsyncCommands {
 		'backup_abort',
 		'install_plugin_url',
 		'install_theme_url',
+		'restore_start',
+		'restore_step',
+		'restore_abort',
 	];
 
 	/**

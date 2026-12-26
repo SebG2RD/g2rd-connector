@@ -8,6 +8,8 @@ use Brain\Monkey\Functions;
 use G2RD\Connector\Backup\Gate\UpdateWitness;
 use G2RD\Connector\Backup\Keys\SigningKey;
 use G2RD\Connector\Backup\Keys\SiteKeyStore;
+use G2RD\Connector\Backup\Restore\RestoreDir;
+use G2RD\Connector\Backup\Restore\RestoreState;
 use G2RD\Connector\Backup\Run\WorkDir;
 use G2RD\Connector\Backup\State\BackupState;
 use G2RD\Connector\Tests\DirectLogin\FakeWpdb;
@@ -70,6 +72,35 @@ final class UninstallBackupTest extends TestCase {
 			unlink( $this->travail . '/' . $nom );
 		}
 		rmdir( $this->travail );
+	}
+
+	public function test_restauration_option_et_dossier_retires_un_fichier_etranger_et_rp_gardes(): void {
+		$this->options[ RestoreState::OPTION ] = 'x';
+		$id                                     = str_repeat( 'd', 32 );
+		$dir                                    = RestoreDir::for( $id );
+		file_put_contents( $dir . '/staged.jsonl', 'x' );
+		file_put_contents( RestoreDir::blob( $dir, 1 ), 'x' );
+		file_put_contents( $dir . '/etranger.txt', 'x' );
+		mkdir( $dir . '/rp', 0700 );
+		file_put_contents( $dir . '/rp/journal.jsonl', 'octets-du-point-de-retour' );
+		$autre = RestoreDir::for( str_repeat( 'e', 32 ) );
+		file_put_contents( $autre . '/staged.jsonl', 'x' );
+
+		$this->uninstall();
+
+		self::assertArrayNotHasKey( RestoreState::OPTION, $this->options );
+		self::assertFileDoesNotExist( $dir . '/staged.jsonl' );
+		self::assertFileDoesNotExist( RestoreDir::blob( $dir, 1 ) );
+		self::assertDirectoryDoesNotExist( $autre );
+		self::assertFileExists( $dir . '/etranger.txt', 'un fichier étranger n\'est jamais touché' );
+		self::assertSame( 'octets-du-point-de-retour', file_get_contents( $dir . '/rp/journal.jsonl' ), 'le point de retour reste, octet pour octet' );
+		// Nettoyage de l'essai (le désinstalleur a laissé ce que le module ne possède pas).
+		unlink( $dir . '/rp/journal.jsonl' );
+		rmdir( $dir . '/rp' );
+		unlink( $dir . '/etranger.txt' );
+		rmdir( $dir );
+		$this->uninstall();
+		self::assertDirectoryDoesNotExist( $this->travail );
 	}
 
 	public function test_sans_fichier_etranger_le_dossier_disparait(): void {

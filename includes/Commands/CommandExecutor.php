@@ -24,6 +24,8 @@ use Core_Upgrader;
 use G2RD\Connector\Backup\Commands\BackupCommands;
 use G2RD\Connector\Backup\Commands\BackupRefused;
 use G2RD\Connector\Backup\Gate\UpdateGate;
+use G2RD\Connector\Backup\Restore\RestoreRefused;
+use G2RD\Connector\Backup\Restore\SiteRestoreCommands;
 use G2RD\Connector\Install\InstallFromUrlCommand;
 use G2RD\Connector\Install\InstallRefused;
 use G2RD\Connector\PhpErrors\CaptureCommand;
@@ -68,6 +70,9 @@ final class CommandExecutor {
 		'rollback_core',
 		'install_plugin_url',
 		'install_theme_url',
+		'restore_start',
+		'restore_step',
+		'restore_abort',
 	];
 
 	/**
@@ -82,7 +87,8 @@ final class CommandExecutor {
 	 * site le serveur d'un éditeur ou wordpress.org. `rollback_core` (1.18.0,
 	 * Rollback\Core\CoreRollbackCommand) réinstalle une version du cœur de WordPress.
 	 * `install_plugin_url` et `install_theme_url` (Install\InstallFromUrlCommand) font télécharger
-	 * et installer du code par le site.
+	 * et installer du code par le site. Les trois commandes `restore_*` (restauration en deux temps,
+	 * Backup\Restore\SiteRestoreCommands) téléchargent et préparent une copie du site.
 	 *
 	 * @var list<string>
 	 */
@@ -99,6 +105,9 @@ final class CommandExecutor {
 		'rollback_core',
 		'install_plugin_url',
 		'install_theme_url',
+		'restore_start',
+		'restore_step',
+		'restore_abort',
 	];
 
 	/**
@@ -209,12 +218,15 @@ final class CommandExecutor {
 				'get_release_notes'         => ( new ReleaseNotesCommand() )->run( (array) ( $payload ?? [] ) ),
 				'rollback_core'             => ( new CoreRollbackCommand( Services::make()->health ) )->run( (array) ( $payload ?? [] ) ),
 				'install_plugin_url', 'install_theme_url' => InstallFromUrlCommand::for_site()->run( $command, (array) ( $payload ?? [] ) ),
+				'restore_start', 'restore_step', 'restore_abort' => SiteRestoreCommands::run( $command, (array) ( $payload ?? [] ), self::restore_site() ),
 			};
 			$outcome = [
 				'status' => 'done',
 				'result' => $result,
 			];
 		} catch ( BackupRefused $e ) {
+			$outcome = $e->outcome();
+		} catch ( RestoreRefused $e ) {
 			$outcome = $e->outcome();
 		} catch ( ReleaseNotesRefused $e ) {
 			$outcome = $e->outcome();
@@ -268,6 +280,24 @@ final class CommandExecutor {
 		}
 
 		return $outcome;
+	}
+
+	/**
+	 * Site léger passé à SiteRestoreCommands : le module ne lit ni $wpdb ni les constantes du cœur.
+	 *
+	 * @return array{prefix: string, multisite: bool, siteurl: string, home: string, wp_version: string, connector_dir: string}
+	 */
+	private static function restore_site(): array {
+		global $wpdb, $wp_version;
+
+		return [
+			'prefix'        => (string) $wpdb->base_prefix,
+			'multisite'     => is_multisite(),
+			'siteurl'       => (string) get_option( 'siteurl' ),
+			'home'          => (string) get_option( 'home' ),
+			'wp_version'    => (string) $wp_version,
+			'connector_dir' => trim( str_replace( wp_normalize_path( ABSPATH ), '', wp_normalize_path( G2RD_CONNECTOR_DIR ) ), '/' ),
+		];
 	}
 
 	/**

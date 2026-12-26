@@ -103,4 +103,22 @@ final class RestoreDir {
 		// `rp/` n'est jamais touché, même vide : le dossier de la restauration reste donc tant qu'il existe.
 		@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- reste si non vide.
 	}
+
+	/**
+	 * Désinstallation : retire, restauration par restauration, les seuls fichiers du module (`remove()`),
+	 * puis `restore/` s'il est vide. Un dossier étranger, un fichier étranger et `rp/` restent.
+	 */
+	public static function remove_all(): void {
+		$base = WorkDir::private_dir();
+		$root = $base . '/restore';
+		if ( ! is_dir( $root ) || WorkDir::link_between( $base, $root ) ) {
+			return;
+		}
+		foreach ( (array) scandir( $root ) as $name ) {
+			if ( is_string( $name ) && 1 === preg_match( self::ID, $name ) ) {
+				self::remove( $name );
+			}
+		}
+		@rmdir( $root ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- reste s'il n'est pas vide.
+	}
 }

@@ -168,11 +168,13 @@ if ( class_exists( \G2RD\Connector\CommandRuns\RunStore::class ) ) {
 // signature du site (une réinstallation en génère une nouvelle, à faire réapprouver), puis les
 // fichiers que le module a créés dans wp-content/g2rd-backups (jamais un fichier étranger). Les
 // options vivent dans la table du site principal : WordPress désinstalle depuis lui.
-foreach ( [ 'g2rd_backup_state', 'g2rd_backup_updates', 'g2rd_backup_site_key', 'g2rd_backup_signing_key' ] as $g2rd_option ) {
+foreach ( [ 'g2rd_backup_state', 'g2rd_backup_updates', 'g2rd_backup_site_key', 'g2rd_backup_signing_key', 'g2rd_restore_state' ] as $g2rd_option ) {
 	delete_option( $g2rd_option );
 }
 unset( $g2rd_option );
 if ( class_exists( \G2RD\Connector\Backup\Run\WorkDir::class ) ) {
+	// Dossiers de restauration (jamais `rp/` ni un fichier étranger), avant le dossier de travail qui les contient.
+	\G2RD\Connector\Backup\Restore\RestoreDir::remove_all();
 	\G2RD\Connector\Backup\Run\WorkDir::remove_all();
 }
 

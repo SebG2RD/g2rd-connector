@@ -23,6 +23,9 @@ if ( ! defined( 'WP_PLUGIN_DIR' ) ) {
 if ( ! defined( 'G2RD_CONNECTOR_FILE' ) ) {
 	define( 'G2RD_CONNECTOR_FILE', WP_CONTENT_DIR . '/plugins/g2rd-connector/g2rd-connector.php' );
 }
+if ( ! defined( 'G2RD_CONNECTOR_DIR' ) ) {
+	define( 'G2RD_CONNECTOR_DIR', dirname( G2RD_CONNECTOR_FILE ) . '/' );
+}
 if ( ! defined( 'G2RD_CONNECTOR_VERSION' ) ) {
 	define( 'G2RD_CONNECTOR_VERSION', '0.0.0-test' );
 }

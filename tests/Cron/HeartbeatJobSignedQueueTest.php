@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace G2RD\Connector\Tests\Cron;
 
 use Brain\Monkey\Functions;
+use G2RD\Connector\Backup\Restore\RestoreState;
 use G2RD\Connector\Commands\CommandExecutor;
 use G2RD\Connector\Cron\HeartbeatJob;
 use G2RD\Connector\Rollback\RestorePointStore;
 use G2RD\Connector\Security\RequestSignature;
 use G2RD\Connector\Security\SignatureState;
 use G2RD\Connector\Settings;
+use G2RD\Connector\Tests\Backup\Support\FakeBackupWpdb;
 use G2RD\Connector\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WP_Error;
@@ -141,6 +143,9 @@ final class HeartbeatJobSignedQueueTest extends TestCase {
 		yield 'backup_start' => [ 'backup_start', [ 'backup_id' => str_repeat( 'a', 32 ) ] ];
 		yield 'backup_step' => [ 'backup_step', [ 'backup_id' => str_repeat( 'a', 32 ) ] ];
 		yield 'backup_abort' => [ 'backup_abort', [ 'backup_id' => str_repeat( 'a', 32 ) ] ];
+		foreach ( [ 'restore_start', 'restore_step', 'restore_abort' ] as $restore ) {
+			yield $restore => [ $restore, [ 'restore_id' => str_repeat( 'a', 32 ) ] ];
+		}
 		yield 'get_release_notes' => [
 			'get_release_notes',
 			[
@@ -401,6 +406,52 @@ final class HeartbeatJobSignedQueueTest extends TestCase {
 		$post = $this->only_post();
 		self::assertStringEndsWith( '/commands/42/result', $post['url'] );
 		self::assertSame( 'done', $post['body']['status'] );
+	}
+
+	// ── Échéances d'une restauration abandonnée (M4 R2-10) ──────────────────────
+
+	public function test_le_battement_abandonne_une_restauration_perimee_avant_la_file(): void {
+		$wpdb            = new FakeBackupWpdb();
+		$GLOBALS['wpdb'] = $wpdb;
+		Functions\when( 'is_multisite' )->justReturn( false );
+		Functions\when( 'wp_salt' )->justReturn( 'sel-de-test' );
+		Functions\when( 'wp_json_encode' )->alias( static fn ( $v, int $f = 0 ) => json_encode( $v, $f ) );
+		$wpdb->tables['wp_options'][ RestoreState::OPTION ] = (string) json_encode(
+			[
+				'v'          => 1,
+				'rev'        => 1,
+				'phase'      => 'keyed',
+				'restore_id' => str_repeat( 'b', 32 ),
+				'started_at' => time() - RestoreState::KEYED_TTL - 1,
+				'last'       => null,
+			]
+		);
+		$this->queue( [ [ 'id' => 5, 'kind' => 'clear_cache' ] ] );
+
+		try {
+			$this->run_job();
+		} finally {
+			unset( $GLOBALS['wpdb'] );
+		}
+
+		self::assertSame( 'aborted', json_decode( (string) $wpdb->tables['wp_options'][ RestoreState::OPTION ], true )['phase'] );
+		self::assertSame( [ 'wp_cache_flush' ], $this->calls, 'la file est traitée ensuite' );
+	}
+
+	public function test_une_erreur_d_echeance_ne_bloque_pas_le_battement(): void {
+		unset( $GLOBALS['wpdb'] ); // lecture de l'état impossible : une erreur remonte de l'appel.
+		$journal = (string) tempnam( sys_get_temp_dir(), 'g2rd-log' );
+		$ancien  = (string) ini_set( 'error_log', $journal );
+		$this->queue( [ [ 'id' => 5, 'kind' => 'clear_cache' ] ] );
+
+		try {
+			$this->run_job();
+		} finally {
+			ini_set( 'error_log', $ancien );
+			@unlink( $journal ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
+		}
+
+		self::assertSame( [ 'wp_cache_flush' ], $this->calls, 'la commande de la file est exécutée malgré l\'erreur' );
 	}
 
 	// ── Non-régression : le trafic réel des 23 sites ────────────────────────────

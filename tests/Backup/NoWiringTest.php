@@ -43,7 +43,8 @@ final class NoWiringTest extends TestCase {
 	 * recalée le 07/11/2026 sur 666f084 (1.16.0-rc.1 : set_php_errors_capture) ; relevée le
 	 * 08/11/2026 sur `ajout/sauvegardes-module` (phase 4 : les quatre commandes backup_*) ; relevée le
 	 * 16/11/2026 pour la 1.18.0 (get_release_notes, notes de version), puis le 19/11/2026
-	 * (rollback_core, retour arrière de WordPress).
+	 * (rollback_core, retour arrière de WordPress), puis le 26/12/2026 (restore_start, restore_step et
+	 * restore_abort, restauration M4 R2, ajoutées à la fin dans cet ordre).
 	 */
 	private const COMMANDES_ADMISES = [
 		'clear_cache',
@@ -69,6 +70,9 @@ final class NoWiringTest extends TestCase {
 		'rollback_core',
 		'install_plugin_url',
 		'install_theme_url',
+		'restore_start',
+		'restore_step',
+		'restore_abort',
 	];
 
 	/**
@@ -76,7 +80,8 @@ final class NoWiringTest extends TestCase {
 	 * recalée le 07/11/2026 sur 666f084 (1.16.0-rc.1 : set_php_errors_capture) ; relevée le
 	 * 08/11/2026 sur `ajout/sauvegardes-module` (phase 4 : les quatre commandes backup_*) ; relevée le
 	 * 16/11/2026 pour la 1.18.0 (get_release_notes, notes de version), puis le 19/11/2026
-	 * (rollback_core, retour arrière de WordPress).
+	 * (rollback_core, retour arrière de WordPress), puis le 26/12/2026 (restore_start, restore_step et
+	 * restore_abort, restauration M4 R2, ajoutées à la fin dans cet ordre).
 	 */
 	private const COMMANDES_SIGNEES_SEULEMENT = [
 		'rollback_plugin',
@@ -91,6 +96,9 @@ final class NoWiringTest extends TestCase {
 		'rollback_core',
 		'install_plugin_url',
 		'install_theme_url',
+		'restore_start',
+		'restore_step',
+		'restore_abort',
 	];
 
 	/**
@@ -237,24 +245,24 @@ final class NoWiringTest extends TestCase {
 	}
 
 	public function test_les_listes_de_commandes_sont_exactement_celles_ecrites_ici(): void {
-		self::assertCount( 23, self::COMMANDES_ADMISES );
-		self::assertCount( 12, self::COMMANDES_SIGNEES_SEULEMENT );
+		self::assertCount( 26, self::COMMANDES_ADMISES );
+		self::assertCount( 15, self::COMMANDES_SIGNEES_SEULEMENT );
 
 		self::assertSame(
 			self::COMMANDES_ADMISES,
 			CommandExecutor::ALLOWED,
-			"CommandExecutor::ALLOWED n'est plus la liste relevée (23 commandes).\n"
+			"CommandExecutor::ALLOWED n'est plus la liste relevée (26 commandes).\n"
 			. "Cause probable : une commande ajoutée, retirée ou déplacée (les quatre commandes backup_* de la "
-			. "phase 4, puis get_release_notes et rollback_core de la 1.18.0, puis install_plugin_url et install_theme_url, y sont déjà, à la fin).\n"
+			. "phase 4, puis get_release_notes et rollback_core de la 1.18.0, puis install_plugin_url et install_theme_url, puis restore_start, restore_step et restore_abort, y sont déjà, à la fin).\n"
 			. 'Action : si le changement est voulu par un plan, mettre la liste écrite dans ce test à jour '
 			. 'dans le même commit ; sinon, rétablir CommandExecutor::ALLOWED.'
 		);
 		self::assertSame(
 			self::COMMANDES_SIGNEES_SEULEMENT,
 			CommandExecutor::SIGNED_ONLY,
-			"CommandExecutor::SIGNED_ONLY n'est plus la liste relevée (12 commandes).\n"
+			"CommandExecutor::SIGNED_ONLY n'est plus la liste relevée (15 commandes).\n"
 			. "Cause probable : une commande signée ajoutée, retirée ou déplacée (les quatre commandes "
-			. "backup_* de la phase 4, puis get_release_notes et rollback_core de la 1.18.0, puis install_plugin_url et install_theme_url, y sont déjà, à la fin).\n"
+			. "backup_* de la phase 4, puis get_release_notes et rollback_core de la 1.18.0, puis install_plugin_url et install_theme_url, puis restore_start, restore_step et restore_abort, y sont déjà, à la fin).\n"
 			. 'Action : si le changement est voulu par un plan, mettre la liste écrite dans ce test à jour '
 			. 'dans le même commit ; sinon, rétablir CommandExecutor::SIGNED_ONLY.'
 		);

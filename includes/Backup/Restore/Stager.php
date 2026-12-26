@@ -224,9 +224,10 @@ final class Stager {
 				throw new RestoreRefused( RestoreRefused::INTEGRITY_FAILED ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			} catch ( PayloadError ) {
 				throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
-			} catch ( RestoreRefused $refused ) {
-				throw $refused;
-			} catch ( \Throwable ) { // clé de longueur fausse, lecture imbriquée : l'exception porte la clé secrète en argument, elle ne remonte jamais (revue, constat 10).
+			} catch ( \Throwable $failure ) { // clé de longueur fausse, lecture imbriquée : l'exception porte la clé secrète en argument, elle ne remonte jamais (revue, constat 10).
+				if ( $failure instanceof RestoreRefused ) {
+					throw $failure; // refus d'un rappel (disque, charge) : déjà à code stable.
+				}
 				throw new RestoreRefused( RestoreRefused::STORE_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			}
 		} finally {
@@ -300,7 +301,8 @@ final class Stager {
 		}
 		$backup = $backups[ $stage['backup'] ];
 		$empty  = [] === self::segments_of( $this->index( $backup ), 'db' );
-		if ( $empty !== ( [] === $this->manifest_of( $backup )['tables'] ) ) { // des tables sans segment `db`, ou un segment sans table : index et manifeste se contredisent (revue, constat 6).
+		$bare   = [] === $this->manifest_of( $backup )['tables'];
+		if ( $empty !== $bare ) { // des tables sans segment `db`, ou un segment sans table : index et manifeste se contredisent (revue, constat 6).
 			throw new RestoreRefused( RestoreRefused::INDEX_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		if ( $empty ) {
@@ -681,7 +683,9 @@ final class Stager {
 			$parent  = $backup['backup_id'];
 		}
 
-		return $this->tree = RestoreManifest::final_tree( $lists );
+		$this->tree = RestoreManifest::final_tree( $lists );
+
+		return $this->tree;
 	}
 
 	private function staged_path(): string {
