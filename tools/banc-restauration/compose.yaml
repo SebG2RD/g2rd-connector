@@ -1,0 +1,113 @@
+# Banc de la restauration à blanc (plan M4, R2-11). NE TOUCHE JAMAIS UN SITE RÉEL : tout tourne dans ces
+# conteneurs, sur le réseau privé du projet, sans aucun port publié sur le poste. Aucune clé ni identité de
+# production : les clés ci-dessous et dans banc.php sont des clés de TEST, valables ici seulement.
+name: g2rd-banc-r2-11
+
+x-banc: &banc
+  environment: &env
+    G2RD_BANC_R2_11: "1"
+    WP_ENVIRONMENT_TYPE: local
+    WORDPRESS_DB_HOST: base
+    WORDPRESS_DB_USER: wp
+    WORDPRESS_DB_PASSWORD: mot-de-passe-du-banc
+    WORDPRESS_DB_NAME: wp
+    WORDPRESS_CONFIG_EXTRA: |
+      define( 'WP_ENVIRONMENT_TYPE', 'local' );
+      define( 'DISABLE_WP_CRON', true );
+      define( 'G2RD_CONNECTOR_BACKUP_DEV_SERVICE_KEY', trim( (string) @file_get_contents( '/banc-out/cle-de-service.pub' ) ) );
+    HOME: /tmp
+  volumes:
+    - site:/var/www/html
+    - ../../:/var/www/html/wp-content/plugins/g2rd-connector:ro
+    - ./sortie:/banc-out
+    - ./sortie/journal:/journal:ro
+
+services:
+  base:
+    image: mariadb:10.6
+    environment:
+      MARIADB_ROOT_PASSWORD: racine-du-banc
+      MARIADB_USER: wp
+      MARIADB_PASSWORD: mot-de-passe-du-banc
+      MARIADB_DATABASE: wp
+    volumes:
+      - donnees-base:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 30
+
+  # MinIO compilé depuis les sources (plus d'image publiée, voir minio/Dockerfile).
+  stockage:
+    build: ./minio
+    image: g2rd-banc-r2-11-minio:local
+    command: ["server", "/donnees", "--address", ":9000"]
+    environment:
+      MINIO_ROOT_USER: banc-acces-local
+      MINIO_ROOT_PASSWORD: banc-secret-local-sans-valeur
+    volumes:
+      - donnees-stockage:/donnees
+
+  # Devant MinIO : donne le nom « minio.banc.test » exigé par l'attestation (nom DNS à point) et tient
+  # le journal d'accès indépendant du stockage (scénarios 3, 4 et 8).
+  devant:
+    image: nginx:1.30.5-alpine
+    depends_on: [stockage]
+    volumes:
+      - ./nginx/devant.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./sortie/journal:/journal
+    networks:
+      default:
+        aliases: [minio.banc.test]
+
+  # « Un autre hôte » du scénario 8 : il écoute et journalise ; zéro ligne = aucune requête partie.
+  autre:
+    image: nginx:1.30.5-alpine
+    volumes:
+      - ./nginx/autre.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./sortie/journal:/journal
+    networks:
+      default:
+        aliases: [autre.banc.test]
+
+  site:
+    <<: *banc
+    image: wordpress:6.9-php8.1-apache
+    depends_on:
+      base: { condition: service_healthy }
+    networks:
+      default:
+        aliases: [site.banc.test]
+
+  # Le pilote : WP-CLI, moteur sodium natif. Limites PHP d'un hébergement courant (128 Mo).
+  wpcli:
+    <<: *banc
+    image: wordpress:cli-php8.1
+    user: "33:33"
+    profiles: [outils]
+    depends_on:
+      base: { condition: service_healthy }
+      devant: { condition: service_started }
+      site: { condition: service_started }
+
+  # Même pilote, extension sodium neutralisée : le connecteur retombe sur sodium_compat (moteur « compat »).
+  wpcli-compat:
+    <<: *banc
+    image: wordpress:cli-php8.1
+    user: "33:33"
+    profiles: [outils]
+    volumes:
+      - site:/var/www/html
+      - ../../:/var/www/html/wp-content/plugins/g2rd-connector:ro
+      - ./sortie:/banc-out
+      - ./sortie/journal:/journal:ro
+      - ./compat/sans-sodium.ini:/usr/local/etc/php/conf.d/docker-php-ext-sodium.ini:ro
+    depends_on:
+      base: { condition: service_healthy }
+      devant: { condition: service_started }
+      site: { condition: service_started }
+
+volumes:
+  site:
+  donnees-base:
+  donnees-stockage:
