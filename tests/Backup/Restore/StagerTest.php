@@ -391,11 +391,19 @@ final class StagerTest extends BackupTestCase {
 	public function test_cle_secrete_de_longueur_fausse_refus_constant_sans_la_cle(): void {
 		$b           = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'a.txt' => 'A' ] ] );
 		$b['secret'] = 'cle-trop-courte-SECRET';
+		$journal     = (string) tempnam( sys_get_temp_dir(), 'g2rd-log' );
+		$ancien      = (string) ini_set( 'error_log', $journal );
 		try {
 			$this->preparer( $this->stager(), [ $b ] );
 			self::fail( 'Un refus était attendu.' );
 		} catch ( RestoreRefused $e ) {
-			self::assertSame( RestoreRefused::STORE_UNAVAILABLE, $e->reason_code() );
+			$trace = (string) file_get_contents( $journal );
+			ini_set( 'error_log', $ancien );
+			unlink( $journal );
+			self::assertStringContainsString( 'InvalidArgumentException', $trace, 'le nom de la classe seulement' );
+			self::assertStringNotContainsString( 'SECRET', $trace );
+			self::assertSame( RestoreRefused::INTERNAL_ERROR, $e->reason_code() );
+			self::assertNull( $e->retry_after(), 'définitif' );
 			self::assertNull( $e->getPrevious() );
 			self::assertStringNotContainsString( 'SECRET', $e->getMessage() . $e->getTraceAsString() );
 		}

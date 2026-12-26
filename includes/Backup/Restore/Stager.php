@@ -228,7 +228,8 @@ final class Stager {
 				if ( $failure instanceof RestoreRefused ) {
 					throw $failure; // refus d'un rappel (disque, charge) : déjà à code stable.
 				}
-				throw new RestoreRefused( RestoreRefused::STORE_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+				error_log( 'G2RD Connector : lecture d\'un segment de restauration impossible (' . get_class( $failure ) . ')' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- le seul nom de la classe : le message d'une exception peut porter la clé.
+				throw new RestoreRefused( RestoreRefused::INTERNAL_ERROR ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			}
 		} finally {
 			fclose( $in ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose

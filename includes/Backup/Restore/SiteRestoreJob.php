@@ -139,7 +139,7 @@ final class SiteRestoreJob {
 		}
 		$pair = ( new SigningKey( $this->sodium ) )->pair();
 		if ( null === $pair ) {
-			throw new RestoreRefused( RestoreRefused::STORE_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+			throw new RestoreRefused( RestoreRefused::INTERNAL_ERROR ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$backups = [];
 		try {
@@ -311,7 +311,7 @@ final class SiteRestoreJob {
 		$sealed = Settings::encrypt_token( bin2hex( $secret ) );
 		$this->sodium->wipe( $secret );
 		if ( ! str_starts_with( $sealed, 'enc:' ) ) {
-			throw new RestoreRefused( RestoreRefused::STORE_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+			throw new RestoreRefused( RestoreRefused::INTERNAL_ERROR ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$message = self::EPHEMERAL_DOMAIN . (string) hex2bin( $backup['backup_id'] ) . pack( 'J', $now ) . $public;
 
@@ -583,7 +583,7 @@ final class SiteRestoreJob {
 			}
 			$secret = hex2bin( Settings::decrypt_token( (string) $backup['ephemeral']['secret_enc'] ) );
 			if ( false === $secret || 32 !== strlen( $secret ) ) {
-				throw new RestoreRefused( RestoreRefused::STORE_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+				throw new RestoreRefused( RestoreRefused::INTERNAL_ERROR ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			}
 			$backups[] = [
 				'backup_id'    => $backup['backup_id'],

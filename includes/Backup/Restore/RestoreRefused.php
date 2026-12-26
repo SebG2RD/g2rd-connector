@@ -61,6 +61,9 @@ final class RestoreRefused extends \RuntimeException {
 
 	public const STORE_UNAVAILABLE = 'restore_store_unavailable';
 
+	/** Paire de signature ou chiffrement au repos absent, secret éphémère indéchiffrable, erreur inattendue : définitif, sans nouvel essai. */
+	public const INTERNAL_ERROR = 'restore_internal_error';
+
 	public const DIR_UNAVAILABLE = 'restore_dir_unavailable';
 
 	public const STEP_OUT_OF_ORDER = 'restore_step_out_of_order';
@@ -111,6 +114,7 @@ final class RestoreRefused extends \RuntimeException {
 		self::STAGING_EXPIRED,
 		self::LOCK_UNAVAILABLE,
 		self::STORE_UNAVAILABLE,
+		self::INTERNAL_ERROR,
 		self::DIR_UNAVAILABLE,
 		self::STEP_OUT_OF_ORDER,
 		self::PREFIX_AMBIGUOUS,
@@ -215,6 +219,7 @@ final class RestoreRefused extends \RuntimeException {
 			self::PAYLOAD_INVALID         => __( 'Le contenu déchiffré de la sauvegarde est illisible. Cause probable : sauvegarde abîmée ou faite par une version plus récente du connecteur. Action : mettre à jour le connecteur, sinon choisir une autre sauvegarde.', 'g2rd-connector' ),
 			self::STAGING_EXPIRED         => __( 'La préparation de la restauration a expiré sans confirmation. Cause probable : plus de 30 minutes sans réponse. Action : relancer la restauration.', 'g2rd-connector' ),
 			self::LOCK_UNAVAILABLE        => __( 'Le site est occupé par une sauvegarde, une mise à jour ou une autre tranche. Cause probable : travail en cours. Action : aucune, le manager réessaie.', 'g2rd-connector' ),
+			self::INTERNAL_ERROR          => __( 'La restauration a rencontré une erreur interne sur ce site et a été arrêtée. Cause probable : clé de signature ou chiffrement du site indisponible, ou clés de sécurité de WordPress (wp-config.php) changées pendant la restauration. Action : vérifier que le site a bien une clé de signature et que ses clés de sécurité sont inchangées, puis relancer une restauration depuis le manager.', 'g2rd-connector' ),
 			self::STORE_UNAVAILABLE       => __( 'L’état de la restauration est illisible pour l’instant. Cause probable : base de données du site momentanément indisponible. Action : aucune, le manager réessaie.', 'g2rd-connector' ),
 			self::DIR_UNAVAILABLE         => __( 'Le dossier de travail de la restauration est inutilisable. Cause probable : droits des fichiers, ou lien symbolique à sa place. Action : vérifier les droits de wp-content avec l’hébergeur.', 'g2rd-connector' ),
 			self::STEP_OUT_OF_ORDER       => __( 'Cette étape de restauration arrive dans le désordre. Cause probable : requête ancienne rejouée. Action : aucune, l’état actuel est renvoyé au manager.', 'g2rd-connector' ),

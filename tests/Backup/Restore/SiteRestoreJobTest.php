@@ -540,6 +540,18 @@ final class SiteRestoreJobTest extends BackupTestCase {
 		self::assertDirectoryDoesNotExist( $ancien );
 	}
 
+	public function test_paire_de_signature_absente_refus_definitif_distinct(): void {
+		unset( $this->options[ SigningKey::OPTION ] );
+		try {
+			$this->job()->start( $this->demande(), self::NOW );
+			self::fail( 'Un refus était attendu.' );
+		} catch ( RestoreRefused $e ) {
+			self::assertSame( RestoreRefused::INTERNAL_ERROR, $e->reason_code() );
+			self::assertNull( $e->retry_after() );
+			self::assertStringContainsString( 'Action', $e->getMessage() );
+		}
+	}
+
 	public function test_case_decochee_refuse_start_mais_pas_abort(): void {
 		$this->settings( [ 'restore_enabled' => false ] );
 		$this->assert_refus( RestoreRefused::DISABLED, fn () => SiteRestoreCommands::run( 'restore_start', $this->demande(), $this->site_leger() ) );
