@@ -130,10 +130,10 @@ final class RestoreDir {
 	/**
 	 * Toutes les restaurations d'un dossier privé (l'actuel ou celui d'anciens sels), puis `restore/` s'il est vide.
 	 *
-	 * @param string $private Dossier privé (`<dossier de travail>/<32 hex>`).
+	 * @param string $private_dir Dossier privé (`<dossier de travail>/<32 hex>`).
 	 */
-	public static function remove_under( string $private ): void {
-		$root = $private . '/restore';
+	public static function remove_under( string $private_dir ): void {
+		$root = $private_dir . '/restore';
 		if ( ! is_dir( $root ) || WorkDir::link_between( WorkDir::path(), $root ) ) {
 			return;
 		}

@@ -594,7 +594,17 @@ final class SiteRestoreJob {
 			];
 		}
 		$stager = ( $this->stager )( (string) $state['dir'], $this->site, (string) $state['restore_id'] );
-		$stage  = $stager->advance( $backups, (array) $state['stage'], time() + self::slice_seconds() );
+		try {
+			$stage = $stager->advance( $backups, (array) $state['stage'], time() + self::slice_seconds() );
+		} finally {
+			// Secrets éphémères en clair : effacés de la mémoire dès la tranche finie, refus compris (revue 2, constat 11).
+			foreach ( array_keys( $backups ) as $i ) {
+				$this->sodium->wipe( $backups[ $i ]['secret'] );
+			}
+			if ( isset( $secret ) ) {
+				$this->sodium->wipe( $secret );
+			}
+		}
 		$state['step'] = $step;
 		if ( true !== ( $stage['done'] ?? false ) ) {
 			$state['stage'] = $stage;

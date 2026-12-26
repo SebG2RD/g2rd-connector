@@ -211,6 +211,8 @@ final class SegmentReader {
 	 * @throws \InvalidArgumentException Entrée qui n'est pas un flux ; clé secrète de longueur fausse.
 	 * @throws \LogicException            Lecture imbriquée sur le même lecteur.
 	 * @throws FormatError                Premier refus, dans l'ordre du contrat ; CRYPTO_UNAVAILABLE.
+	 *
+	 * Note : #[\SensitiveParameter] n'a d'effet qu'à partir de PHP 8.2 ; avant, la clé peut figurer dans une trace (Stager rattrape l'exception et ne journalise que le nom de sa classe).
 	 */
 	public function decrypt_resealed( $in, #[\SensitiveParameter] string $ephemeral_secret, string $enc, string $sealed_dek, \Closure $sink ): array {
 		return $this->decrypt_with( $in, $sink, fn ( SegmentHeader $header ): string => $this->open_resealed_key( $header, $ephemeral_secret, $enc, $sealed_dek ) );

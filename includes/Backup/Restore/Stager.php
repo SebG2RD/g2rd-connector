@@ -679,7 +679,7 @@ final class Stager {
 			return $seen;
 		}
 		try {
-			while ( false !== ( $line = fgets( $in ) ) ) { // phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- lecture ligne à ligne.
+			for ( $line = fgets( $in ); false !== $line; $line = fgets( $in ) ) {
 				$data = json_decode( $line, true );
 				if ( ! is_array( $data ) || 'file' !== ( $data['kind'] ?? null ) ) {
 					continue;
