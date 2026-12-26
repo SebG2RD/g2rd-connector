@@ -453,6 +453,9 @@ final class Stager {
 				$complete = $this->write_blob( $blob, $record );
 				$before   = $state['written'];
 				$state['written'] += strlen( $record['data'] );
+				if ( $state['written'] > $total ) { // un chemin livré deux fois : la place réservée ne couvrirait plus l'écriture.
+					throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+				}
 				if ( intdiv( $state['written'], $this->recheck_bytes ) > intdiv( $before, $this->recheck_bytes ) ) {
 					$state['checked'] = $this->disk_for( $total - min( $total, $state['written'] ), $state['checked'] );
 				}

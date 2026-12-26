@@ -59,6 +59,7 @@ final class SauvegardeFabriquee {
 			'manifest_size'       => [],
 			'raw_lines'           => [],
 			'unlisted'            => [],
+			'twice'               => [],
 			'records_per_segment' => 0,
 			'head'                => [],
 			'secret'              => random_bytes( 32 ),
@@ -242,6 +243,16 @@ final class SauvegardeFabriquee {
 			} while ( $at < $total );
 			$sha     = in_array( $path, (array) $spec['bad_sha'], true ) ? str_repeat( 'f', 64 ) : hash( 'sha256', $content );
 			$lines[] = self::file_line( $path, 'file', (int) ( $spec['manifest_size'][ $path ] ?? $total ), $sha, 'stored' );
+		}
+		foreach ( (array) $spec['twice'] as $path ) { // le même fichier livré une seconde fois, depuis l'offset 0.
+			$content   = (string) ( (array) $spec['files'] )[ $path ];
+			$records[] = [
+				'type'   => 'file',
+				'path'   => (string) $path,
+				'offset' => 0,
+				'total'  => strlen( $content ),
+				'data'   => $content,
+			];
 		}
 		foreach ( (array) $spec['unlisted'] as $path => $content ) {
 			$records[] = [

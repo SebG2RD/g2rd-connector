@@ -271,6 +271,11 @@ final class StagerTest extends BackupTestCase {
 		$this->assert_refus( RestoreRefused::PAYLOAD_INVALID, fn () => $this->preparer( $this->stager(), [ $b ] ) );
 	}
 
+	public function test_chemin_livre_deux_fois_refuse(): void {
+		$b = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'ok.txt' => 'ok' ], 'twice' => [ 'ok.txt' ] ] );
+		$this->assert_refus( RestoreRefused::PAYLOAD_INVALID, fn () => $this->preparer( $this->stager(), [ $b ] ) );
+	}
+
 	public function test_connecteur_et_wp_config_comptes_jamais_prepares(): void {
 		$b     = SauvegardeFabriquee::build(
 			$this->dir,
