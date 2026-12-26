@@ -163,6 +163,11 @@ final class ReturnPoint {
 			if ( ! $is_place && self::ASIDE !== $op['op'] ) {
 				self::impossible();
 			}
+			// Un lot ne mêle pas les deux : une panne au milieu laisserait un retour arrière qui ne sait plus
+			// si la mise en place a eu lieu (revue de sécurité, constat 1).
+			if ( $op['op'] !== $ops[0]['op'] ) {
+				self::impossible();
+			}
 			// Deux phases : jamais un aside après un place (voir « Deux phases »).
 			if ( ( ! $is_place && $places ) || ( $is_place && ( ! isset( $op['src'] ) || 1 !== preg_match( self::SOURCE, $op['src'] ) ) ) ) {
 				self::impossible();
@@ -238,7 +243,9 @@ final class ReturnPoint {
 				}
 				continue; // place déjà défait
 			}
-			if ( self::PLACE === $entry['op'] && is_file( $live ) && ! is_link( $live ) ) {
+			// Mis de côté seulement si la mise en place a eu lieu, c'est-à-dire si le blob source a disparu : une mise
+			// en place refusée ou jamais exécutée laisse le fichier vivant, qui est celui d'origine.
+			if ( self::PLACE === $entry['op'] && ! file_exists( $this->restore_dir . '/' . ( $entry['src'] ?? '' ) ) && is_file( $live ) && ! is_link( $live ) ) {
 				// Le fichier restauré part de côté sous le numéro de son place : jamais effacé.
 				$this->rename_or( $live, $slot, RestoreRefused::REVERT_FAILED );
 			}

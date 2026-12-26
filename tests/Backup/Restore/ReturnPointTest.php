@@ -310,6 +310,33 @@ final class ReturnPointTest extends BackupTestCase {
 		);
 	}
 
+	public function test_retour_apres_une_mise_en_place_refusee_laisse_le_fichier_d_origine(): void {
+		// Constat 1 de la revue : la mise en place est refusée (les deux côtés existent), le fichier vivant est celui d'origine.
+		[ $dir, $point ] = $this->point();
+		file_put_contents( $this->site . '/a.php', 'A origine' );
+		file_put_contents( $dir . '/f/000000001', 'A restauré' );
+		$lot = $point->journal_batch( [ [ 'op' => 'place', 'path' => 'a.php', 'src' => 'f/000000001' ] ], self::ANCRE_VIDE );
+		$this->assert_refus( fn () => $point->apply_batch( $lot['entries'] ) );
+		$point->revert_files( $lot['anchor'] );
+		self::assertSame( 'A origine', file_get_contents( $this->site . '/a.php' ), 'le fichier d\'origine n\'est pas parti de côté' );
+		self::assertFileDoesNotExist( $dir . '/rp/1' );
+		self::assertFileExists( $dir . '/f/000000001', 'le blob n\'a pas bougé' );
+	}
+
+	public function test_lot_mixte_jamais_inscrit(): void {
+		[ $dir, $point ] = $this->point();
+		$this->assert_refus(
+			fn () => $point->journal_batch(
+				[
+					[ 'op' => 'aside', 'path' => 'a.php' ],
+					[ 'op' => 'place', 'path' => 'a.php', 'src' => 'f/000000001' ],
+				],
+				self::ANCRE_VIDE
+			)
+		);
+		self::assertFileDoesNotExist( $dir . '/rp/journal.jsonl', 'rien d\'écrit au journal' );
+	}
+
 	public function test_journal_modifie_refuse_le_retour_arriere_sans_rien_toucher(): void {
 		[ $dir, $point ] = $this->point();
 		file_put_contents( $this->site . '/a.php', 'A' );
