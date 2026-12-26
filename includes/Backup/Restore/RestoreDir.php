@@ -18,10 +18,10 @@ final class RestoreDir {
 	private const ID = '/\A[0-9a-f]{32}\z/';
 
 	/**
-	 * Noms créés par le module ; tout autre nom est étranger et n'est jamais retiré. Le plan des
+	 * Noms créés par le module (dont les reports scellés de la passe db, dbcarry-<sauvegarde>-<compteur>.bin, R2-7 bis) ; tout autre nom est étranger et n'est jamais retiré. Le plan des
 	 * tables vit dans l'état en base (D-M4-10), plus dans un `tables.json`.
 	 */
-	private const OWN = '/\A(index-[0-9a-f]{32}\.(bin|sig)|seg-[0-9a-f]{32}-[0-9]{1,4}\.g2bk|manifest-[0-9a-f]{32}\.jsonl|staged\.jsonl|probe-[0-9]{1,3}-[ab])\z/';
+	private const OWN = '/\A(index-[0-9a-f]{32}\.(bin|sig)|seg-[0-9a-f]{32}-[0-9]{1,4}\.g2bk|manifest-[0-9a-f]{32}\.jsonl|dbcarry-[0-9a-f]{32}-[0-9]{1,5}\.bin(\.[0-9a-f]{16}\.tmp)?|staged\.jsonl|probe-[0-9]{1,3}-[ab])\z/';
 
 	/**
 	 * Crée au besoin et rend le dossier de la restauration.
