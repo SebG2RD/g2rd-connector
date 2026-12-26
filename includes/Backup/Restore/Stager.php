@@ -310,16 +310,18 @@ final class Stager {
 				}
 			}
 		);
+		// Octets du SQL en clair, comptés à la lecture : la taille des segments est celle du texte compressé et chiffré, qui sous-estime la place de l'import (revue, constat 3).
 		$bytes = 0;
 		foreach ( self::segments_of( $index, 'db' ) as $n ) {
-			$bytes += $this->each_record(
+			$this->each_record(
 				$backup,
 				$n,
 				'db',
-				static function ( array $record ) use ( $dump ): void {
+				static function ( array $record ) use ( $dump, &$bytes ): void {
 					if ( 'sql' !== $record['type'] ) {
 						throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 					}
+					$bytes += strlen( $record['data'] );
 					$dump->push( $record['data'] );
 				}
 			);

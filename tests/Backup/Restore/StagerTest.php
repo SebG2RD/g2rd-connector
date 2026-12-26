@@ -314,6 +314,18 @@ final class StagerTest extends BackupTestCase {
 		self::assertSame( 1, $stage['report']['unreadable_kept'] );
 	}
 
+	public function test_place_de_la_base_comptee_sur_le_sql_en_clair(): void {
+		// Revue, constat 3 : un dump très compressible occupe bien plus de place que ses segments.
+		$tables = $this->options();
+		$tables['wp_options']['rows'][] = [ '4', 'gros', str_repeat( 'x', 200000 ) ];
+		$b      = SauvegardeFabriquee::build( $this->dir, [ 'tables' => $tables ] );
+		$stage  = $this->preparer( $this->stager(), [ $b ] );
+		$sql    = $stage['dump'][ $b['backup_id'] ]['db_bytes'];
+
+		self::assertGreaterThan( 200000, $sql );
+		self::assertGreaterThan( filesize( $this->dir . '/seg-' . $b['backup_id'] . '-0.g2bk' ) * 3, $sql, 'plus que le segment compressé' );
+	}
+
 	public function test_empreinte_du_manifeste_differente(): void {
 		$b = SauvegardeFabriquee::build( $this->dir, [ 'files' => [ 'a.txt' => 'A' ], 'bad_sha' => [ 'a.txt' ] ] );
 		$this->assert_refus( RestoreRefused::INTEGRITY_FAILED, fn () => $this->preparer( $this->stager(), [ $b ] ) );
