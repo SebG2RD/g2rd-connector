@@ -139,16 +139,21 @@ final class RestoreRefused extends \RuntimeException {
 
 	private ?int $retry;
 
+	/** @var array<string, mixed>|null */
+	private ?array $report;
+
 	/**
-	 * @param string $reason_code Un des codes de CODES.
+	 * @param string                    $reason_code Un des codes de CODES.
+	 * @param array<string, mixed>|null $report      …tat courant (nombres et codes), pour `restore_step_out_of_order` seulement : la plateforme y lit o˘ en est le site.
 	 * @throws \InvalidArgumentException Code inconnu : erreur de programmation.
 	 */
-	public function __construct( string $reason_code ) {
+	public function __construct( string $reason_code, ?array $report = null ) {
 		if ( ! in_array( $reason_code, self::CODES, true ) ) {
 			throw new \InvalidArgumentException( 'Code de refus de restauration inconnu : ' . esc_html( $reason_code ) );
 		}
 		$this->reason_code = $reason_code;
 		$this->retry       = self::DEFAULT_RETRY[ $reason_code ] ?? null;
+		$this->report      = $report;
 		parent::__construct( self::sentence( $reason_code ) );
 	}
 
@@ -163,7 +168,7 @@ final class RestoreRefused extends \RuntimeException {
 	/**
 	 * Issue d'une commande refus√©e, de la forme de BackupRefused::outcome().
 	 *
-	 * @return array{status: string, error: string, error_code: string, retry_after?: int}
+	 * @return array{status: string, error: string, error_code: string, retry_after?: int, detail?: array<string, mixed>}
 	 */
 	public function outcome(): array {
 		$outcome = [
@@ -173,6 +178,9 @@ final class RestoreRefused extends \RuntimeException {
 		];
 		if ( null !== $this->retry ) {
 			$outcome['retry_after'] = $this->retry;
+		}
+		if ( null !== $this->report ) {
+			$outcome['detail'] = $this->report;
 		}
 
 		return $outcome;

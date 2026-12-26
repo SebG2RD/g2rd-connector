@@ -62,11 +62,14 @@ final class SauvegardeFabriquee {
 			'records_per_segment' => 0,
 			'head'                => [],
 			'secret'              => random_bytes( 32 ),
+			'backup_id'           => null,
+			'site_ref'            => str_repeat( 'ab', 16 ),
+			'signing_key_id'      => str_repeat( 'cd', 8 ),
 		];
 		$sodium  = new Sodium();
 		$hpke    = new Hpke( $sodium );
 		$site    = random_bytes( 32 );
-		$raw_id  = random_bytes( 16 );
+		$raw_id  = null === $spec['backup_id'] ? random_bytes( 16 ) : (string) hex2bin( (string) $spec['backup_id'] );
 		$id      = bin2hex( $raw_id );
 		$layout  = self::layout( $spec );
 		$kinds   = [];
@@ -149,9 +152,9 @@ final class SauvegardeFabriquee {
 				'version'          => 1,
 				'suite'            => 1,
 				'backup_id'        => $id,
-				'site_ref'         => str_repeat( 'ab', 16 ),
+				'site_ref'         => $spec['site_ref'],
 				'site_key_version' => 1,
-				'signing_key_id'   => str_repeat( 'cd', 8 ),
+				'signing_key_id'   => $spec['signing_key_id'],
 				'created_at'       => '2026-12-25T10:00:00Z',
 				'type'             => $spec['type'],
 				'parent_backup_id' => $spec['parent'],
