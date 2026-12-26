@@ -87,7 +87,26 @@ Gio (découpage de la passe db par tranches, ou plafond de taille refusant clair
 - INSERT de 8 Mio et plus ; pcre sur le 1 Gio.
 - Vidage du cache disque à froid : non utilisé (aucune mesure de bascule).
 
-## Défauts et constats sur le code M4 (rien corrigé)
+## Défauts et constats sur le code M4
+
+**État au 27/12/2026** (branche `corrige/restauration-stagechecks-db`, partie de `test/banc-restauration-r2`) :
+
+| Constat | État |
+|---|---|
+| 1. `files_added` surévalué | **Corrigé** : `StageChecks::finish()` ne compte que les fichiers au verdict `restore` de `RestoreExclusions` (comme le parcours du site). Essai : `test_fichiers_exclus_non_comptes_ajoutes` (3 avant, 1 après). |
+| 2. Portée `db` ignorée | **Corrigé** : `Stager` lit la portée dans l'index signé (présence de segments `files`, même lecture que `assert_chain`) et la passe à `StageChecks::run()` ; en portée `db` le site vivant n'est pas parcouru et l'arbre compté est vide. Essai : `test_portee_db_ne_compte_aucun_fichier_vivant_supprime` (2 avant, 0 après) ; garde-fou `test_portee_complete_compte_toujours_le_fichier_vivant_en_trop`. La portée `files` n'a rien de symétrique : elle ne porte pas de table, le parcours des fichiers y est voulu. |
+| 3. Passe `db` monolithique | **Proposition seulement** : `propositions-passe-db.md` (option A recommandée : reprise au segment avec report scellé, plus plafond de taille). |
+| 4. Estimation de bascule bruitée | **Proposition seulement** : même document, section 5. |
+
+**Vérification demandée sur la bascule (constat 2).** Le comptage `files_deleted` n'est lu que pour le rapport
+(`SiteRestoreJob`, lignes 738 à 745) : aucun chemin du code actuel ne s'en sert pour décider d'enlever un fichier, et `ReturnPoint`
+(R2-8) ne lit que les opérations `aside`/`place` qu'on lui donne. **Mais le plan de R3-4, étape 6, dit que « chaque fichier vivant du
+périmètre (`FileWalker`) part dans `rp/<n>` » sans condition de portée.** Pour une sauvegarde `db`, cette étape mettrait donc de côté
+tout le site vivant sans rien remettre en place. Ce n'est pas corrigé par la présente correction (R3 n'existe pas) : **exigence pour R3-4**,
+la phase `aside` des fichiers ne s'exécute que si la portée porte des fichiers (`staged.jsonl` non vide ou segments `files`),
+avec un essai « bascule d'une restauration `db` : aucun fichier vivant déplacé ».
+
+Texte d'origine du banc (26/12), conservé :
 
 1. **`StageChecks::finish()` (lignes 275 à 290), `files_added` surévalué** : `$files` compte toutes les entrées « file »
    de l'arbre sauvegardé, y compris celles que la restauration exclut (dossier du connecteur, `wp-config.php`, soit
@@ -148,5 +167,6 @@ Gio (découpage de la passe db par tranches, ou plafond de taille refusant clair
 
 ## Suite
 
-Avant R3 : (a) corriger ou trancher les constats 2 et 3 (portée `db`, passe `db` d'un Gio) ; (b) obtenir une
+Mise à jour du 27/12 : constats 1 et 2 corrigés ; constats 3 et 4 en proposition (`propositions-passe-db.md`) ; exigence R3-4 sur la portée `db` (voir plus haut).
+Avant R3 : (a) trancher le constat 3 (passe `db` d'un Gio : R2-7 bis recommandée) et le constat 4 ; (b) obtenir une
 copie de l'arbre d'un site pour mesurer la bascule à froid, ou décider de s'en passer par écrit.
