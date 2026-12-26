@@ -144,7 +144,7 @@ final class RestoreRefused extends \RuntimeException {
 
 	/**
 	 * @param string                    $reason_code Un des codes de CODES.
-	 * @param array<string, mixed>|null $report      État courant (nombres et codes), pour `restore_step_out_of_order` seulement : la plateforme y lit où en est le site.
+	 * @param array<string, mixed>|null $report      Ã‰tat courant (nombres et codes), pour `restore_step_out_of_order` seulement : la plateforme y lit oÃ¹ en est le site.
 	 * @throws \InvalidArgumentException Code inconnu : erreur de programmation.
 	 */
 	public function __construct( string $reason_code, ?array $report = null ) {

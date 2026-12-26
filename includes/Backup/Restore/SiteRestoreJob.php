@@ -553,7 +553,7 @@ final class SiteRestoreJob {
 			$state['phase']                               = RestoreState::FETCHING;
 			$state['step']                                = $step;
 			$raw                                          = $this->persist_raw( $raw, $state );
-			$state                                        = RestoreState::decode( $raw ); // rev à jour : la prochaine écriture diffère de celle-ci.
+			$state                                        = RestoreState::decode( $raw ); // rev Ã  jour : la prochaine Ã©criture diffÃ¨re de celle-ci.
 			++$loaded;
 		}
 		$state['phase'] = RestoreState::FETCHING;
