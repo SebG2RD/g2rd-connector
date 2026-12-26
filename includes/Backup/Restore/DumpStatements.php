@@ -32,6 +32,9 @@ final class DumpStatements {
 
 	private const FORBIDDEN_IN_CREATE = [ 'select', 'directory', 'connection', 'union' ];
 
+	/** Mots refusés après la parenthèse fermante (corps du CREATE) : `CREATE TABLE … TABLE x`, `VALUES ROW`, `LIKE`, `WITH`. Dans la liste des colonnes `WITH PARSER` d'un index FULLTEXT reste admis. */
+	private const FORBIDDEN_AFTER_COLUMNS = [ 'table', 'values', 'like', 'with' ];
+
 	/** Une option de table admise après la parenthèse fermante (liste fermée, revue constat 8) ; la valeur d'un COMMENT, une chaîne, est déjà effacée du texte. */
 	private const TABLE_OPTION = '(?:(?:default\s++)?(?:charset|character\s++set)\s*+=\s*+[a-z0-9_]++|(?:collate|engine|row_format)\s*+=\s*+[a-z0-9_]++|(?:auto_increment|key_block_size|stats_persistent|stats_auto_recalc|stats_sample_pages|checksum|delay_key_write|pack_keys|min_rows|max_rows|avg_row_length)\s*+=\s*+(?:[0-9]++|default)|comment\s*+=)';
 
@@ -328,6 +331,11 @@ final class DumpStatements {
 		$tail = self::after_columns( $bare );
 		if ( null === $tail || 1 !== preg_match( self::TABLE_TAIL, $tail ) ) {
 			$this->refuse();
+		}
+		foreach ( self::FORBIDDEN_AFTER_COLUMNS as $word ) {
+			if ( 0 !== preg_match( '/\b' . $word . '\b/', $tail ) ) {
+				$this->refuse();
+			}
 		}
 		foreach ( self::FORBIDDEN_IN_CREATE as $word ) {
 			if ( 0 !== preg_match( '/\b' . $word . '\b/', $bare ) ) {

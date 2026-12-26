@@ -141,6 +141,8 @@ final class DumpStatementsTest extends TestCase {
 		yield 'sans moteur' => [ $debut ];
 		yield 'TABLE autre à la place du SELECT (MySQL 8.0.19+)' => [ $debut . ' ENGINE=InnoDB TABLE `wp_users`' ];
 		yield 'VALUES ROW à la place du SELECT (MySQL 8.0.19+)' => [ $debut . ' ENGINE=InnoDB VALUES ROW(1)' ];
+		yield 'WITH après les colonnes' => [ $debut . ' ENGINE=InnoDB WITH SYSTEM VERSIONING' ];
+		yield 'LIKE après les colonnes' => [ $debut . ' ENGINE=InnoDB LIKE `wp_users`' ];
 		yield 'option inconnue' => [ $debut . ' ENGINE=InnoDB TABLESPACE=ts' ];
 		yield 'texte avant les options' => [ $debut . ' IGNORE ENGINE=InnoDB' ];
 		yield 'point-virgule hors chaîne' => [ $debut . ' ENGINE=InnoDB; SELECT 1' ];
