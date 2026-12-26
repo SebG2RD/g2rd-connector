@@ -82,20 +82,32 @@ final class RestoreDir {
 		if ( 1 !== preg_match( self::ID, $restore_id ) ) {
 			return;
 		}
-		$base = WorkDir::private_dir();
-		$dir  = $base . '/restore/' . $restore_id;
-		if ( ! is_dir( $dir ) || WorkDir::link_between( $base, $dir ) ) {
+		self::remove_at( WorkDir::private_dir() . '/restore/' . $restore_id );
+	}
+
+	/**
+	 * Comme remove(), pour un dossier déjà connu de l'état : il peut dépendre d'anciens sels (le dossier
+	 * privé a changé de nom depuis). Refusé si sa forme n'est pas `<dossier de travail>/<32 hex>/restore/<32 hex>`
+	 * ou si un lien est sur le chemin : rien n'est alors retiré.
+	 *
+	 * @param string $dir Dossier de la restauration, tel qu'écrit dans l'état.
+	 */
+	public static function remove_at( string $dir ): void {
+		$dir  = str_replace( '\\', '/', $dir );
+		$work = WorkDir::path();
+		if ( 1 !== preg_match( '#\A' . preg_quote( $work, '#' ) . '/[0-9a-f]{32}/restore/[0-9a-f]{32}\z#', $dir ) || ! is_dir( $dir ) || WorkDir::link_between( $work, $dir ) ) {
 			return;
 		}
+		$base = dirname( $dir, 2 );
 		foreach ( (array) scandir( $dir ) as $name ) {
 			if ( is_string( $name ) && 1 === preg_match( self::OWN, $name ) ) {
-				WorkDir::remove_private_file( $dir . '/' . $name );
+				WorkDir::remove_private_file( $dir . '/' . $name, $base );
 			}
 		}
 		if ( is_dir( $dir . '/f' ) && ! WorkDir::link_between( $base, $dir . '/f' ) ) {
 			foreach ( (array) scandir( $dir . '/f' ) as $name ) {
 				if ( is_string( $name ) && 1 === preg_match( '/\A[0-9]{9}\z/', $name ) ) {
-					WorkDir::remove_private_file( $dir . '/f/' . $name );
+					WorkDir::remove_private_file( $dir . '/f/' . $name, $base );
 				}
 			}
 			@rmdir( $dir . '/f' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- reste si non vide (fichier étranger).
@@ -109,17 +121,25 @@ final class RestoreDir {
 	 * puis `restore/` s'il est vide. Un dossier étranger, un fichier étranger et `rp/` restent.
 	 */
 	public static function remove_all(): void {
-		if ( ! is_dir( WorkDir::path() ) ) {
-			return; // aucun dossier de travail : rien à retirer (les sels ne sont pas lus).
+		if ( ! is_dir( WorkDir::path() ) || WorkDir::link_between( dirname( WorkDir::path() ), WorkDir::path() ) ) {
+			return; // aucun dossier de travail, ou un lien à sa place : rien n'est retiré (comme WorkDir::remove_all).
 		}
-		$base = WorkDir::private_dir();
-		$root = $base . '/restore';
-		if ( ! is_dir( $root ) || WorkDir::link_between( $base, $root ) ) {
+		self::remove_under( WorkDir::private_dir() );
+	}
+
+	/**
+	 * Toutes les restaurations d'un dossier privé (l'actuel ou celui d'anciens sels), puis `restore/` s'il est vide.
+	 *
+	 * @param string $private Dossier privé (`<dossier de travail>/<32 hex>`).
+	 */
+	public static function remove_under( string $private ): void {
+		$root = $private . '/restore';
+		if ( ! is_dir( $root ) || WorkDir::link_between( WorkDir::path(), $root ) ) {
 			return;
 		}
 		foreach ( (array) scandir( $root ) as $name ) {
 			if ( is_string( $name ) && 1 === preg_match( self::ID, $name ) ) {
-				self::remove( $name );
+				self::remove_at( $root . '/' . $name );
 			}
 		}
 		@rmdir( $root ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- reste s'il n'est pas vide.

@@ -515,6 +515,31 @@ final class SiteRestoreJobTest extends BackupTestCase {
 		$this->assert_refus( RestoreRefused::UNKNOWN, fn () => $job->abort( [ 'restore_id' => str_repeat( 'e', 32 ) ], self::NOW ) );
 	}
 
+	public function test_abandon_apres_changement_des_sels_efface_le_dossier_de_l_etat_et_le_sel_d_avant(): void {
+		$job = $this->job();
+		$this->autorise( $job );
+		$ancien = $this->dossier();
+		file_put_contents( $ancien . '/manifest-' . self::BID . '.jsonl', "{}\n" );
+		self::assertDirectoryExists( $ancien );
+		Functions\when( 'wp_salt' )->justReturn( 'autres-sels-de-test' );
+
+		$job->abort( [ 'restore_id' => self::RID ], self::NOW );
+
+		self::assertDirectoryDoesNotExist( $ancien, 'copie en clair retirée malgré les nouveaux sels' );
+	}
+
+	public function test_nettoyage_d_un_ancien_dossier_prive_retire_aussi_les_copies_de_restauration(): void {
+		$job = $this->job();
+		$this->autorise( $job );
+		$ancien = $this->dossier();
+		file_put_contents( $ancien . '/manifest-' . self::BID . '.jsonl', "{}\n" );
+		Functions\when( 'wp_salt' )->justReturn( 'autres-sels-de-test' );
+
+		WorkDir::ensure(); // sweep_stale : l'ancien dossier privé est vidé.
+
+		self::assertDirectoryDoesNotExist( $ancien );
+	}
+
 	public function test_case_decochee_refuse_start_mais_pas_abort(): void {
 		$this->settings( [ 'restore_enabled' => false ] );
 		$this->assert_refus( RestoreRefused::DISABLED, fn () => SiteRestoreCommands::run( 'restore_start', $this->demande(), $this->site_leger() ) );

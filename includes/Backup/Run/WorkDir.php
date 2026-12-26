@@ -297,10 +297,10 @@ final class WorkDir {
 	/**
 	 * Retire un fichier du module du dossier privé : un fichier ordinaire seulement, atteint sans
 	 * lien (jamais un lien, une jonction ni un dossier, que le module ne crée pas). Vrai s'il n'y a
-	 * plus rien à ce chemin.
+	 * plus rien à ce chemin. `$private` : dossier privé d'anciens sels (nettoyage), le courant sinon.
 	 */
-	public static function remove_private_file( string $path ): bool {
-		if ( ! self::within_private( $path ) ) {
+	public static function remove_private_file( string $path, ?string $private = null ): bool {
+		if ( ! self::within_private( $path, $private ) ) {
 			return false;
 		}
 		$stat = self::lstat_of( $path );
@@ -465,6 +465,7 @@ final class WorkDir {
 				rmdir( $baseline );
 			}
 		}
+		\G2RD\Connector\Backup\Restore\RestoreDir::remove_under( $private_path ); // copies de restauration d'anciens sels, jamais `rp/`.
 		self::remove_if_only_guards( $private_path );
 	}
 
@@ -483,8 +484,8 @@ final class WorkDir {
 	 * dossier privé qui est un lien, et pour un lien (même cassé) ou une jonction entre lui et $path.
 	 * Un élément absent n'a rien à suivre : vrai pour un fichier pas encore créé.
 	 */
-	public static function within_private( string $path ): bool {
-		$private = PathRules::normalize( self::private_dir() );
+	public static function within_private( string $path, ?string $private = null ): bool {
+		$private = PathRules::normalize( $private ?? self::private_dir() ); // $private : dossier d'anciens sels, vidé par la restauration.
 		$path    = PathRules::normalize( $path );
 		return ( $path === $private || PathRules::is_inside( $path, $private ) ) && ! self::link_between( self::path(), $path );
 	}

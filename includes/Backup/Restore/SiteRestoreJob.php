@@ -778,6 +778,9 @@ final class SiteRestoreJob {
 	 */
 	private static function close( ?string $raw, array $state, string $phase, ?string $code, int $now ): void {
 		$id = is_string( $state['restore_id'] ?? null ) ? $state['restore_id'] : null;
+		if ( is_string( $state['dir'] ?? null ) ) {
+			RestoreDir::remove_at( $state['dir'] ); // le dossier de l'état : il survit à un changement de sels.
+		}
 		if ( null !== $id ) {
 			RestoreDir::remove( $id );
 		}
