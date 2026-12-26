@@ -136,6 +136,96 @@ final class DumpStatements {
 	}
 
 	/**
+	 * Octets de l'instruction en cours de lecture (tampon). Avec checkpoint(), donne où reprendre :
+	 * le début de cette instruction est à `octets lus - pending_bytes()` dans le flux du dump.
+	 */
+	public function pending_bytes(): int {
+		return strlen( $this->buffer );
+	}
+
+	/**
+	 * État à la dernière instruction complète, qui est aussi l'état au début de l'instruction en attente
+	 * (R2-7 bis, reprise de la passe `db` entre deux tranches). Aucun octet du dump n'y figure : ni le
+	 * tampon, ni les drapeaux d'analyse de l'instruction en attente (guillemets, échappement), que
+	 * resume() remet à zéro parce que l'appelant relira cette instruction depuis son premier octet.
+	 *
+	 * @return array{header: bool, count: int, ended: bool, dropped: string|null, tables: array<string, int>, foreign_keys: bool}
+	 */
+	public function checkpoint(): array {
+		return [
+			'header'       => $this->header,
+			'count'        => $this->count,
+			'ended'        => $this->ended,
+			'dropped'      => $this->dropped,
+			'tables'       => $this->tables,
+			'foreign_keys' => $this->foreign_keys,
+		];
+	}
+
+	/**
+	 * Rouvre un état de checkpoint() sur un lecteur neuf ; l'appelant relit ensuite le dump depuis le
+	 * début de l'instruction en attente. Le point vient d'un report authentifié, mais sa forme est
+	 * recontrôlée : un point incohérent est refusé, jamais corrigé.
+	 *
+	 * @param array<string, mixed> $point Résultat de checkpoint().
+	 * @throws \LogicException Lecteur déjà employé : erreur de programmation.
+	 * @throws RestoreRefused DB_CARRY_INVALID.
+	 */
+	public function resume( array $point ): void {
+		if ( $this->header || 0 !== $this->count || '' !== $this->buffer || [] !== $this->tables ) {
+			throw new \LogicException( 'Reprise impossible : le lecteur a déjà lu des octets. Cause probable : erreur de programmation. Action : rouvrir le point sur un lecteur neuf.' );
+		}
+		$tables = $this->checked_point( $point );
+		$this->header       = $point['header'];
+		$this->count        = $point['count'];
+		$this->ended        = $point['ended'];
+		$this->dropped      = $point['dropped'];
+		$this->tables       = $tables;
+		$this->foreign_keys = $point['foreign_keys'];
+	}
+
+	/**
+	 * Forme et cohérence d'un point de reprise ; rend ses tables.
+	 *
+	 * @param array<string, mixed> $point
+	 * @return array<string, int>
+	 * @throws RestoreRefused DB_CARRY_INVALID.
+	 */
+	private function checked_point( array $point ): array {
+		$keys = [ 'header', 'count', 'ended', 'dropped', 'tables', 'foreign_keys' ];
+		if ( count( $point ) !== count( $keys ) || [] !== array_diff( $keys, array_keys( $point ) ) ) {
+			$this->carry_invalid();
+		}
+		if ( ! is_bool( $point['header'] ) || ! is_bool( $point['ended'] ) || ! is_bool( $point['foreign_keys'] ) || ! is_int( $point['count'] ) || $point['count'] < 0 || ! is_array( $point['tables'] ) ) {
+			$this->carry_invalid();
+		}
+		$dropped = $point['dropped'];
+		if ( null !== $dropped && ( ! is_string( $dropped ) || ! isset( $this->manifest_tables[ $dropped ] ) || isset( $point['tables'][ $dropped ] ) ) ) {
+			$this->carry_invalid();
+		}
+		$tables = [];
+		foreach ( $point['tables'] as $name => $rows ) {
+			if ( ! isset( $this->manifest_tables[ (string) $name ] ) || ! is_int( $rows ) || $rows < 0 ) {
+				$this->carry_invalid();
+			}
+			$tables[ (string) $name ] = $rows;
+		}
+		// Avant l'en-tête, rien n'a été compté ; la fin n'est vue qu'après les trois instructions fixes.
+		if ( ! $point['header'] && ( 0 !== $point['count'] || [] !== $tables || null !== $dropped || $point['ended'] || $point['foreign_keys'] ) ) {
+			$this->carry_invalid();
+		}
+		if ( $point['ended'] && ( $point['count'] < 4 || null !== $dropped ) ) {
+			$this->carry_invalid();
+		}
+
+		return $tables;
+	}
+
+	private function carry_invalid(): never {
+		throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+	}
+
+	/**
 	 * Fin du dump : tout a été lu, chaque table du manifeste a été créée et remplie du bon nombre de lignes.
 	 *
 	 * @return array{tables: array<string, int>, foreign_keys: bool}

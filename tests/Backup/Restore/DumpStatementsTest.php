@@ -336,4 +336,108 @@ final class DumpStatementsTest extends TestCase {
 			self::assertSame( [], $lect->finish()['tables'], $cas['charset'] );
 		}
 	}
+
+	/**
+	 * Lecteur neuf sur le manifeste de test ; $vus reçoit le type de chaque instruction admise.
+	 *
+	 * @param list<string> $vus
+	 */
+	private function lecteur( array &$vus ): DumpStatements {
+		return new DumpStatements(
+			'wp_',
+			'utf8mb4',
+			[
+				'wp_options' => [
+					'rows'          => 2,
+					'create_sha256' => hash( 'sha256', self::CREATE ),
+				],
+			],
+			static function ( string $statement, string $kind ) use ( &$vus ): void {
+				$vus[] = $kind;
+			}
+		);
+	}
+
+	/** Reprise (R2-7 bis) : l'état à la dernière instruction complète, puis relecture du début de l'instruction en attente. */
+	public function test_reprise_a_chaque_octet_donne_le_meme_resultat_qu_une_lecture_d_un_trait(): void {
+		$dump = $this->dump( $this->table() . $this->insert() );
+		$tout = [];
+		$ref  = $this->lecteur( $tout );
+		$ref->push( $dump );
+		$attendu = $ref->finish();
+
+		for ( $coupe = 0; $coupe <= strlen( $dump ); $coupe++ ) {
+			$avant = [];
+			$a     = $this->lecteur( $avant );
+			$a->push( substr( $dump, 0, $coupe ) );
+			$point = $a->checkpoint();
+			$debut = $coupe - $a->pending_bytes();
+
+			$apres = [];
+			$b     = $this->lecteur( $apres );
+			$b->resume( $point );
+			$b->push( substr( $dump, $debut ) );
+
+			self::assertSame( $attendu, $b->finish(), 'coupe à ' . $coupe );
+			self::assertSame( $tout, array_merge( $avant, $apres ), 'chaque instruction vue une seule fois, coupe à ' . $coupe );
+		}
+	}
+
+	public function test_reprise_ne_garde_aucun_octet_de_l_instruction_en_attente(): void {
+		$dump = $this->dump( $this->table() . $this->insert() );
+		$vus  = [];
+		$a    = $this->lecteur( $vus );
+		$a->push( substr( $dump, 0, strlen( $dump ) - 40 ) ); // au milieu de l'INSERT.
+		$point = $a->checkpoint();
+
+		self::assertGreaterThan( 0, $a->pending_bytes() );
+		self::assertStringNotContainsString( 'siteurl', (string) json_encode( $point ), 'le SQL en attente n\'est pas dans le report' );
+		self::assertSame( [ 'header', 'count', 'ended', 'dropped', 'tables', 'foreign_keys' ], array_keys( $point ) );
+	}
+
+	/** @return iterable<string, array{array<string, mixed>}> */
+	public static function points_invalides(): iterable {
+		$ok = [
+			'header'       => true,
+			'count'        => 5,
+			'ended'        => false,
+			'dropped'      => null,
+			'tables'       => [ 'wp_options' => 0 ],
+			'foreign_keys' => false,
+		];
+		yield 'clé en trop' => [ $ok + [ 'extra' => 1 ] ];
+		yield 'clé manquante' => [ array_diff_key( $ok, [ 'count' => 1 ] ) ];
+		yield 'compteur négatif' => [ [ 'count' => -1 ] + $ok ];
+		yield 'compteur de mauvais type' => [ [ 'count' => '5' ] + $ok ];
+		yield 'drapeau de mauvais type' => [ [ 'header' => 1 ] + $ok ];
+		yield 'table hors manifeste' => [ [ 'tables' => [ 'wp_autre' => 0 ] ] + $ok ];
+		yield 'lignes négatives' => [ [ 'tables' => [ 'wp_options' => -1 ] ] + $ok ];
+		yield 'table supprimée hors manifeste' => [ [ 'dropped' => 'wp_autre' ] + $ok ];
+		yield 'table supprimée déjà remplie' => [ [ 'dropped' => 'wp_options' ] + $ok ];
+		yield 'sans en-tête mais déjà compté' => [ [ 'header' => false ] + $ok ];
+		yield 'fin déclarée avant l\'en-tête' => [ [ 'header' => false, 'count' => 0, 'ended' => true, 'tables' => [] ] + $ok ];
+	}
+
+	/**
+	 * @param array<string, mixed> $point
+	 */
+	#[DataProvider( 'points_invalides' )]
+	public function test_reprise_refuse_un_point_incoherent_par_un_code_propre( array $point ): void {
+		$vus = [];
+		try {
+			$this->lecteur( $vus )->resume( $point );
+			self::fail( 'Refus attendu' );
+		} catch ( RestoreRefused $e ) {
+			self::assertSame( RestoreRefused::DB_CARRY_INVALID, $e->reason_code() );
+		}
+	}
+
+	public function test_reprise_seulement_sur_un_lecteur_neuf(): void {
+		$vus = [];
+		$a   = $this->lecteur( $vus );
+		$a->push( self::HEAD );
+
+		$this->expectException( \LogicException::class );
+		$a->resume( $a->checkpoint() );
+	}
 }
