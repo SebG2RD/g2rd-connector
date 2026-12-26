@@ -19,6 +19,7 @@ namespace G2RD\Connector\Cron;
 
 use G2RD\Connector\Backup\Commands\BackupCommands;
 use G2RD\Connector\Backup\Commands\BackupRefused;
+use G2RD\Connector\Backup\Restore\SiteRestoreCommands;
 use G2RD\Connector\Commands\CommandExecutor;
 use G2RD\Connector\Outbound\ManagerClient;
 use G2RD\Connector\ReleaseNotes\ReleaseNotesCommand;
@@ -65,6 +66,13 @@ final class HeartbeatJob {
 		}
 
 		$client = new ManagerClient();
+
+		// Échéances d'une restauration abandonnée (autorisation ou préparation périmée) : revues à chaque battement, sans jamais bloquer la suite.
+		try {
+			SiteRestoreCommands::expire_stale( time() ); // l'horloge injectée sert aux fenêtres de signature : elle n'avance pas ici.
+		} catch ( \Throwable $e ) {
+			error_log( 'G2RD Connector : échéance de restauration non traitée (' . get_class( $e ) . ')' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- diagnostic d'exploitation, sans donnée sensible.
+		}
 
 		if ( Settings::get( 'heartbeat_enabled' ) ) {
 			$client->heartbeat();
@@ -258,7 +266,7 @@ final class HeartbeatJob {
 	}
 
 	/**
-	 * Exécution d'une commande tirée de la file. Les commandes de sauvegarde n'y passent pas avant la
+	 * Exécution d'une commande tirée de la file. Les commandes de sauvegarde et de restauration n'y passent pas avant la
 	 * file signée E8 (lot 5-D) : refus `backup_queue_unsupported`, rien d'exécuté. `get_release_notes`
 	 * n'y passe jamais (spécification « Notes de version », § 5.3 : par `/command` seulement) : refus
 	 * `release_notes_queue_unsupported`, rien de lu. Publique pour les tests.
@@ -267,7 +275,7 @@ final class HeartbeatJob {
 	 * @return array<string, mixed>|null Issue de CommandExecutor::run(), ou du refus ; null si la commande est inconnue.
 	 */
 	public static function queue_outcome( string $kind, ?array $payload ): ?array {
-		if ( BackupCommands::is_backup_command( $kind ) ) {
+		if ( BackupCommands::is_backup_command( $kind ) || SiteRestoreCommands::is_restore_command( $kind ) ) {
 			return ( new BackupRefused( BackupRefused::QUEUE_UNSUPPORTED ) )->outcome();
 		}
 		if ( ReleaseNotesCommand::NAME === $kind ) {

@@ -85,7 +85,7 @@ final class FakeBackupWpdb {
 	}
 
 	public function esc_like( string $text ): string {
-		return addcslashes( $text, '_%\\' );
+		throw new \LogicException( 'esc_like() appelé : motif échappé par \\, muet sous NO_BACKSLASH_ESCAPES (utiliser SqlLike::escape) : ' . $text );
 	}
 
 	public function get_var( string $sql ): ?string {
@@ -183,7 +183,7 @@ final class FakeBackupWpdb {
 	public function get_results( string $sql, string $output = 'OBJECT' ): array {
 		[ $template, $args ] = $this->receive( $sql );
 		unset( $output );
-		if ( 1 === preg_match( '/^SELECT option_name, SUBSTRING\(option_value, 1, %d\) AS option_head FROM (\S+) WHERE option_name LIKE %s LIMIT %d$/', $template, $match ) ) {
+		if ( 1 === preg_match( '/^SELECT option_name, SUBSTRING\(option_value, 1, %d\) AS option_head FROM (\S+) WHERE option_name LIKE %s ESCAPE \'!\' LIMIT %d$/', $template, $match ) ) {
 			$heads = [];
 			foreach ( $this->rows_by_prefix( $match[1], (string) $args[1], null, (int) $args[2] ) as $row ) {
 				$heads[] = [
@@ -193,7 +193,7 @@ final class FakeBackupWpdb {
 			}
 			return $heads;
 		}
-		if ( 1 !== preg_match( '/^SELECT option_name, option_value FROM (\S+) WHERE option_name LIKE %s( AND \( option_value LIKE %s OR option_value LIKE %s \))? LIMIT %d$/', $template, $match ) ) {
+		if ( 1 !== preg_match( '/^SELECT option_name, option_value FROM (\S+) WHERE option_name LIKE %s ESCAPE \'!\'( AND \( option_value LIKE %s ESCAPE \'!\' OR option_value LIKE %s ESCAPE \'!\' \))? LIMIT %d$/', $template, $match ) ) {
 			throw new \LogicException( 'Lecture non prévue par le faux $wpdb : ' . $sql );
 		}
 		$values = isset( $match[2] ) && '' !== $match[2] ? [ (string) $args[1], (string) $args[2] ] : null;
@@ -227,13 +227,13 @@ final class FakeBackupWpdb {
 		return $rows;
 	}
 
-	/** LIKE de MySQL : `%`, `_`, et `\` qui échappe le caractère suivant. */
+	/** LIKE de MySQL avec ESCAPE '!' : `%`, `_`, et `!` qui échappe le caractère suivant. */
 	private static function like( string $pattern, string $value ): bool {
 		$regex  = '';
 		$length = strlen( $pattern );
 		for ( $i = 0; $i < $length; $i++ ) {
 			$char = $pattern[ $i ];
-			if ( '\\' === $char && $i + 1 < $length ) {
+			if ( '!' === $char && $i + 1 < $length ) {
 				$regex .= preg_quote( $pattern[ ++$i ], '/' );
 				continue;
 			}

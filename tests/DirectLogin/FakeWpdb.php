@@ -32,7 +32,7 @@ final class FakeWpdb {
 	public function __construct( private \Closure $names, private \Closure $insert ) {}
 
 	public function esc_like( string $text ): string {
-		return addcslashes( $text, '_%\\' );
+		throw new \LogicException( 'esc_like() appelé : motif échappé par \\, muet sous NO_BACKSLASH_ESCAPES (utiliser SqlLike::escape) : ' . $text );
 	}
 
 	public function prepare( string $query, mixed ...$args ): string {

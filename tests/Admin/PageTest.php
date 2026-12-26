@@ -274,6 +274,18 @@ final class PageTest extends TestCase {
 		self::assertStringNotContainsString( 'seul un super-administrateur', $html );
 	}
 
+	public function test_la_case_de_la_restauration_est_decochee_par_defaut_et_s_enregistre(): void {
+		$html = $this->render();
+		self::assertMatchesRegularExpression( '/aria-describedby="g2rd_restore_enabled_aide" name="g2rd_restore_enabled" value="1"\s+>/', $html, 'décochée par défaut' );
+		self::assertStringContainsString( 'id="g2rd_restore_enabled_aide"', $html );
+
+		$_POST = $this->saved_form() + [ 'g2rd_restore_enabled' => '1' ];
+		$html  = $this->render();
+
+		self::assertTrue( $this->options[ Settings::OPTION_KEY ]['restore_enabled'] );
+		self::assertMatchesRegularExpression( '/name="g2rd_restore_enabled" value="1"\s+checked=.checked./', $html );
+	}
+
 	/** Clé de signature du site enregistrée : son empreinte est connue des deux écrans. */
 	private function cle_de_signature(): string {
 		$publique                            = str_repeat( 'ab', 32 );

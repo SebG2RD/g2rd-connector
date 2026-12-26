@@ -6,6 +6,7 @@ namespace G2RD\Connector\Tests\Backup\Upload;
 
 use Brain\Monkey\Functions;
 use G2RD\Connector\Backup\Upload\PartUploader;
+use G2RD\Connector\Backup\Upload\PartUploaderHooks;
 use G2RD\Connector\Backup\Upload\PartUploadResult;
 use G2RD\Connector\Outbound\ManagerIpv4Guard;
 use G2RD\Connector\Tests\TestCase;
@@ -23,7 +24,7 @@ use G2RD\Connector\Tests\TestCase;
  *
  * Deux méthodes sont observées par Patchwork (chargé par Brain Monkey), sans rien
  * changer à ce qu'elles font : ManagerIpv4Guard::applies_to() (arguments et décision)
- * et PartUploader::force_ipv4_to_storage() (IPv4 posée ou non sur le handle).
+ * et PartUploaderHooks::force_ipv4_to_storage() (IPv4 posée ou non sur le handle).
  */
 final class PartUploaderIpv4Test extends TestCase {
 
@@ -43,7 +44,7 @@ final class PartUploaderIpv4Test extends TestCase {
 	/** @var list<array{url: string, cible: string, rendu: bool}> Appels à ManagerIpv4Guard::applies_to(). */
 	private array $decisions = [];
 
-	/** @var list<bool> Issues de PartUploader::force_ipv4_to_storage() : IPv4 posée ou non. */
+	/** @var list<bool> Issues de PartUploaderHooks::force_ipv4_to_storage() : IPv4 posée ou non. */
 	private array $ipv4_posee = [];
 
 	/** @var array<string, mixed>|\WP_Error|\Throwable Réponse rendue (ou exception levée) par wp_remote_request. */
@@ -124,12 +125,16 @@ final class PartUploaderIpv4Test extends TestCase {
 			[ ManagerIpv4Guard::class, 'applies_to' ],
 			function ( string $url, string $manager_url ): bool {
 				$rendu             = (bool) \Patchwork\relay();
-				$this->decisions[] = [ 'url' => $url, 'cible' => $manager_url, 'rendu' => $rendu ];
+				$this->decisions[] = [
+					'url' => $url,
+					'cible' => $manager_url,
+					'rendu' => $rendu,
+				];
 				return $rendu;
 			}
 		);
 		\Patchwork\redefine(
-			[ PartUploader::class, 'force_ipv4_to_storage' ],
+			[ PartUploaderHooks::class, 'force_ipv4_to_storage' ],
 			function (): bool {
 				$posee              = (bool) \Patchwork\relay();
 				$this->ipv4_posee[] = $posee;
@@ -166,7 +171,17 @@ final class PartUploaderIpv4Test extends TestCase {
 		// Pendant la requête : IPv4 posée sur le handle de la requête vers `stockage:9000`.
 		self::assertSame( 1, $this->declenches_pendant_la_requete );
 		self::assertSame( [ true ], $this->ipv4_posee );
-		self::assertSame( [ [ 'url' => $url, 'cible' => 'https://stockage', 'rendu' => true ] ], $this->decisions, 'applies_to() appelée avec l\'hôte seul, sans le port' );
+		self::assertSame(
+			[
+				[
+					'url' => $url,
+					'cible' => 'https://stockage',
+					'rendu' => true,
+				],
+			],
+			$this->decisions,
+			'applies_to() appelée avec l\'hôte seul, sans le port'
+		);
 
 		// Toute requête lancée pendant ce temps vers un autre hôte n'est pas touchée.
 		$this->decisions  = [];
@@ -201,7 +216,16 @@ final class PartUploaderIpv4Test extends TestCase {
 
 		self::assertSame( PartUploadResult::UPLOADED, $resultat->outcome );
 		self::assertSame( [ true ], $this->ipv4_posee );
-		self::assertSame( [ [ 'url' => $url, 'cible' => 'https://s3.fr-par.scw.cloud', 'rendu' => true ] ], $this->decisions );
+		self::assertSame(
+			[
+				[
+					'url' => $url,
+					'cible' => 'https://s3.fr-par.scw.cloud',
+					'rendu' => true,
+				],
+			],
+			$this->decisions
+		);
 		self::assertSame( [], $this->crochets );
 	}
 
@@ -349,7 +373,10 @@ final class PartUploaderIpv4Test extends TestCase {
 		return [
 			'headers'  => $entetes,
 			'body'     => $corps,
-			'response' => [ 'code' => $statut, 'message' => '' ],
+			'response' => [
+				'code' => $statut,
+				'message' => '',
+			],
 			'cookies'  => [],
 			'filename' => null,
 		];

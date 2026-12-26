@@ -27,7 +27,11 @@ final class AucunBranchementTest extends TestCase {
 	private const DOSSIER_UPLOAD = 'includes/Backup/Upload/';
 
 	/** Phase 4 : seul appelant permis de l'envoi par parties hors de son dossier (plan de la phase 4, tâche 28). */
-	private const APPELANTS_PERMIS = [ 'includes/Backup/Run/BackupJob.php' ];
+	private const APPELANTS_PERMIS = [
+		'includes/Backup/Run/BackupJob.php',
+		// Restauration (plan M4, R2-4) : même crochet IPv4, même contrôle d'adresse, pour lire un segment.
+		'includes/Backup/Restore/SegmentDownloader.php',
+	];
 
 	/** Réglages par défaut d'origin/main : ni clé ajoutée, ni valeur changée. */
 	private const REGLAGES_D_ORIGINE = [
@@ -47,11 +51,13 @@ final class AucunBranchementTest extends TestCase {
 		// Phase 4 (tâche 31) : les deux cases des sauvegardes, décochées par défaut.
 		'backup_enabled'          => false,
 		'force_ipv4_to_storage'   => false,
+		// Restauration (plan M4 R2-2) : case décochée par défaut, distincte de celle des sauvegardes.
+		'restore_enabled'         => false,
 		// Installation par URL : interrupteur local, décoché par défaut (revue du 19/12/2026).
 		'install_from_url_enabled' => false,
 	];
 
-	/** CommandExecutor::ALLOWED d'origin/main, dans son ordre, les quatre commandes de sauvegarde de la phase 4 (tâche 30), puis get_release_notes et rollback_core (1.18.0), puis install_plugin_url et install_theme_url (installation par URL). */
+	/** CommandExecutor::ALLOWED d'origin/main, dans son ordre, les quatre commandes de sauvegarde de la phase 4 (tâche 30), puis get_release_notes et rollback_core (1.18.0), puis install_plugin_url et install_theme_url (installation par URL), puis restore_start, restore_step et restore_abort (restauration M4 R2). */
 	private const COMMANDES_D_ORIGINE = [
 		'clear_cache',
 		'check_updates',
@@ -76,9 +82,12 @@ final class AucunBranchementTest extends TestCase {
 		'rollback_core',
 		'install_plugin_url',
 		'install_theme_url',
+		'restore_start',
+		'restore_step',
+		'restore_abort',
 	];
 
-	/** CommandExecutor::SIGNED_ONLY d'origin/main, dans son ordre, les quatre commandes de sauvegarde de la phase 4 (tâche 30), puis get_release_notes et rollback_core (1.18.0), puis install_plugin_url et install_theme_url (installation par URL). */
+	/** CommandExecutor::SIGNED_ONLY d'origin/main, dans son ordre, les quatre commandes de sauvegarde de la phase 4 (tâche 30), puis get_release_notes et rollback_core (1.18.0), puis install_plugin_url et install_theme_url (installation par URL), puis restore_start, restore_step et restore_abort (restauration M4 R2). */
 	private const COMMANDES_SIGNEES_D_ORIGINE = [
 		'rollback_plugin',
 		'delete_restore_point',
@@ -92,6 +101,9 @@ final class AucunBranchementTest extends TestCase {
 		'rollback_core',
 		'install_plugin_url',
 		'install_theme_url',
+		'restore_start',
+		'restore_step',
+		'restore_abort',
 	];
 
 	/**

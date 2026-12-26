@@ -20,6 +20,7 @@ namespace G2RD\Connector\Backup\Commands;
 use G2RD\Connector\Backup\BackupSwitch;
 use G2RD\Connector\Backup\Crypto\Sodium;
 use G2RD\Connector\Backup\Gate\BackupLock;
+use G2RD\Connector\Backup\Restore\RestoreState;
 use G2RD\Connector\Backup\Keys\SiteKeyStore;
 use G2RD\Connector\Backup\Run\BackupJob;
 use G2RD\Connector\Backup\State\BackupState;
@@ -59,6 +60,10 @@ final class BackupCommands {
 					}
 					return ( new SiteKeyStore( $sodium ) )->receive( $payload, $now );
 				}
+				if ( 'backup_start' === $command && BackupSwitch::enabled() && self::restore_active() ) {
+					// Sens inverse de la garde de restore_start : une sauvegarde ne démarre pas pendant une restauration (revue 2, constat 8).
+					throw new BackupRefused( BackupRefused::LOCK_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message construit par BackupRefused (phrase traduite, code constant).
+				}
 				$job = new BackupJob( $sodium );
 
 				return match ( $command ) {
@@ -69,6 +74,15 @@ final class BackupCommands {
 			},
 			$now
 		);
+	}
+
+	/** Une restauration est-elle en cours (clés reçues jusqu'à la préparation) ? État illisible : refus réessayable. */
+	private static function restore_active(): bool {
+		try {
+			return RestoreState::is_active( RestoreState::load()['state'] );
+		} catch ( \Throwable ) {
+			throw new BackupRefused( BackupRefused::STORE_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- message construit par BackupRefused (phrase traduite, code constant).
+		}
 	}
 
 	/**

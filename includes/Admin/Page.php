@@ -20,6 +20,7 @@ declare(strict_types=1);
 namespace G2RD\Connector\Admin;
 
 use G2RD\Connector\Backup\BackupSwitch;
+use G2RD\Connector\Backup\Restore\RestoreSwitch;
 use G2RD\Connector\Backup\Snapshot\BackupAdminView;
 use G2RD\Connector\Install\InstallSwitch;
 use G2RD\Connector\Outbound\ManagerClient;
@@ -264,6 +265,15 @@ final class Page {
 		} else {
 			$backup_help_id = 'g2rd_backup_enabled_aide';
 		}
+		// Case de la restauration : mêmes verrous que celle des sauvegardes (réseau multisite), plus sa constante.
+		$restore_checked = BackupSwitch::LOCK_SECONDARY !== $backup['lock'] && ! RestoreSwitch::disabled_by_constant() && (bool) ( $settings['restore_enabled'] ?? false );
+		if ( RestoreSwitch::disabled_by_constant() ) {
+			$restore_help_id = 'g2rd_restore_enabled_constante';
+		} elseif ( null !== $backup['lock'] ) {
+			$restore_help_id = 'g2rd_restore_enabled_verrou';
+		} else {
+			$restore_help_id = 'g2rd_restore_enabled_aide';
+		}
 		// Installation par adresse : verrouillée (constante d'arrêt, site secondaire), case grisée et
 		// décochée, la phrase du verrou à la place de l'aide ; la valeur enregistrée reste.
 		$install_lock    = InstallSwitch::lock_message();
@@ -429,6 +439,23 @@ final class Page {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row"><?php echo esc_html__( 'Restauration', 'g2rd-connector' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" aria-describedby="<?php echo esc_attr( $restore_help_id ); ?>" name="g2rd_restore_enabled" value="1"
+									<?php checked( $restore_checked ); ?> <?php disabled( RestoreSwitch::disabled_by_constant() || null !== $backup['lock'] ); ?>>
+								<?php echo esc_html__( 'Autoriser la restauration depuis G2RD WP Manager', 'g2rd-connector' ); ?>
+							</label>
+							<?php if ( RestoreSwitch::disabled_by_constant() ) : ?>
+							<p class="description" id="g2rd_restore_enabled_constante"><?php echo esc_html__( 'Aucune restauration n’est possible sur ce site ; réglage bloqué. Cause probable : la constante G2RD_CONNECTOR_DISABLE_RESTORE, posée par la personne qui gère l’hébergement. Action : la retirer de wp-config.php pour pouvoir cocher la case.', 'g2rd-connector' ); ?></p>
+							<?php elseif ( null !== $backup['lock'] ) : ?>
+							<p class="description" id="g2rd_restore_enabled_verrou"><?php echo esc_html__( 'Sur un réseau multisite, la restauration se règle sur le site principal, par un super-administrateur : elle remplace les données de tout le réseau. Action : demandez-le au super-administrateur du réseau.', 'g2rd-connector' ); ?></p>
+							<?php else : ?>
+							<p class="description" id="g2rd_restore_enabled_aide"><?php echo esc_html__( 'Cochée, G2RD WP Manager peut remettre ce site dans l’état d’une sauvegarde chiffrée vérifiée saine, après votre double confirmation. L’état actuel est d’abord mis de côté et peut être rétabli. Décochée par défaut.', 'g2rd-connector' ); ?></p>
+							<?php endif; ?>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><?php echo esc_html__( 'IPv4 vers le stockage des sauvegardes', 'g2rd-connector' ); ?></th>
 						<td>
 							<label>
@@ -516,6 +543,8 @@ final class Page {
 						// enregistrée est gardée (retirer la constante rend tout, essai E19).
 						'backup_enabled'          => BackupSwitch::disabled_by_constant() ? (bool) Settings::get( 'backup_enabled' ) : ! empty( $_POST['g2rd_backup_enabled'] ),
 						'force_ipv4_to_storage'   => ! empty( $_POST['g2rd_force_ipv4_to_storage'] ),
+						// Même règle que les sauvegardes : constante posée, case désactivée, valeur enregistrée gardée.
+						'restore_enabled'         => RestoreSwitch::disabled_by_constant() ? (bool) Settings::get( 'restore_enabled' ) : ! empty( $_POST['g2rd_restore_enabled'] ),
 						'install_from_url_enabled' => ! empty( $_POST['g2rd_install_from_url_enabled'] ),
 						'php_errors_enabled'      => ! empty( $_POST['g2rd_php_errors_enabled'] ),
 						// La lecture du journal ne se règle que par le manager ; relevé décoché, elle est coupée.

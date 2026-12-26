@@ -38,7 +38,6 @@ declare(strict_types=1);
 namespace G2RD\Connector\Backup\Upload;
 
 use G2RD\Connector\Backup\Run\WorkDir;
-use G2RD\Connector\Outbound\ManagerIpv4Guard;
 
 final class PartUploader {
 
@@ -70,9 +69,6 @@ final class PartUploader {
 	 * (E_DEPRECATED sur les sites passés en 8.5).
 	 */
 	private const HTTP_DATE_FORMAT = 'D, d M Y H:i:s \G\M\T';
-
-	/** Priorité du crochet `http_api_curl`, la même à la pose et au retrait (sinon remove_action ne le trouve pas). */
-	private const IPV4_HOOK_PRIORITY = 10;
 
 	/**
 	 * @param bool $force_ipv4          IPv4 forcée vers l'hôte de stockage, pour la seule durée de la
@@ -121,10 +117,7 @@ final class PartUploader {
 		// Posé après la lecture et le contrôle de l'URL, retiré dans le `finally` : le
 		// crochet ne vit que le temps de la requête, quelle qu'en soit l'issue (réponse,
 		// WP_Error ou exception levée pendant l'envoi).
-		$ipv4_hook = $this->force_ipv4 ? self::ipv4_hook( $expected_host ) : null;
-		if ( null !== $ipv4_hook ) {
-			add_action( 'http_api_curl', $ipv4_hook, self::IPV4_HOOK_PRIORITY, 3 );
-		}
+		$ipv4_hook = $this->force_ipv4 ? PartUploaderHooks::attach_ipv4( $expected_host ) : null;
 		$started = microtime( true );
 		try {
 			$response = wp_remote_request(
@@ -144,9 +137,7 @@ final class PartUploader {
 				]
 			);
 		} finally {
-			if ( null !== $ipv4_hook ) {
-				remove_action( 'http_api_curl', $ipv4_hook, self::IPV4_HOOK_PRIORITY );
-			}
+			PartUploaderHooks::detach( $ipv4_hook );
 		}
 		$elapsed_ms = max( 0, (int) round( ( microtime( true ) - $started ) * 1000 ) );
 		// La partie (jusqu'à 64 Mio) n'a plus d'usage : libérée avant de lire la réponse.
@@ -232,49 +223,6 @@ final class PartUploader {
 
 	private static function normalized_port( ?int $port, string $scheme ): ?int {
 		return ( null === $port || self::DEFAULT_PORTS[ $scheme ] === $port ) ? null : $port;
-	}
-
-	/**
-	 * Crochet `http_api_curl` (handle cURL, arguments et URL de la requête) qui force
-	 * l'IPv4 vers l'hôte de stockage annoncé. Une fermeture propre à cet envoi : c'est
-	 * elle, et elle seule, que remove_action() retire ensuite.
-	 *
-	 * @param string $expected_host Hôte de stockage annoncé, sans port (déjà comparé à celui de l'URL).
-	 * @return \Closure(mixed, mixed, mixed): void
-	 */
-	private static function ipv4_hook( string $expected_host ): \Closure {
-		$storage_url = 'https://' . $expected_host;
-
-		return static function ( $handle, $parsed_args, $url ) use ( $storage_url ): void {
-			unset( $parsed_args );
-			self::force_ipv4_to_storage( $handle, $url, $storage_url );
-		};
-	}
-
-	/**
-	 * Pose CURLOPT_IPRESOLVE (IPv4) sur le handle d'une requête vers l'hôte de stockage,
-	 * et d'aucune autre : une requête lancée pendant ce temps par un autre code, vers un
-	 * autre hôte, n'est pas touchée.
-	 *
-	 * La décision est celle de ManagerIpv4Guard::applies_to(), appelée avec l'hôte seul :
-	 * elle compare les hôtes, jamais les ports, donc `http://stockage:9000/…` est visé
-	 * par l'hôte `stockage`. Le port, lui, a déjà été contrôlé avant tout envoi.
-	 *
-	 * @param mixed  $handle      CurlHandle (PHP 8) de la requête ; tout autre chose (WordPress en fsockopen) est ignoré.
-	 * @param mixed  $url         URL de la requête.
-	 * @param string $storage_url `https://` suivi de l'hôte de stockage annoncé.
-	 * @return bool Vrai si l'IPv4 a été posée.
-	 */
-	private static function force_ipv4_to_storage( $handle, $url, string $storage_url ): bool {
-		if ( ! is_string( $url ) || ! defined( 'CURL_IPRESOLVE_V4' ) || ! ( $handle instanceof \CurlHandle ) ) {
-			return false;
-		}
-		if ( ! ManagerIpv4Guard::applies_to( $url, $storage_url ) ) {
-			return false;
-		}
-
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- le crochet http_api_curl existe précisément pour ajuster le handle cURL de WP_Http.
-		return curl_setopt( $handle, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4 );
 	}
 
 	/**

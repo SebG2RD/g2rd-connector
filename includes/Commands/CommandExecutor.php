@@ -24,6 +24,8 @@ use Core_Upgrader;
 use G2RD\Connector\Backup\Commands\BackupCommands;
 use G2RD\Connector\Backup\Commands\BackupRefused;
 use G2RD\Connector\Backup\Gate\UpdateGate;
+use G2RD\Connector\Backup\Restore\RestoreRefused;
+use G2RD\Connector\Backup\Restore\SiteRestoreCommands;
 use G2RD\Connector\Install\InstallFromUrlCommand;
 use G2RD\Connector\Install\InstallRefused;
 use G2RD\Connector\PhpErrors\CaptureCommand;
@@ -35,6 +37,7 @@ use G2RD\Connector\Rollback\Core\ProtectedCoreUpdate;
 use G2RD\Connector\Rollback\ProtectedUpdate;
 use G2RD\Connector\Rollback\RestoreCommands;
 use G2RD\Connector\Rollback\Services;
+use G2RD\Connector\Support\SqlLike;
 use G2RD\Connector\Updates\PremiumUpdatesBridge;
 use Language_Pack_Upgrader;
 use Plugin_Upgrader;
@@ -67,6 +70,9 @@ final class CommandExecutor {
 		'rollback_core',
 		'install_plugin_url',
 		'install_theme_url',
+		'restore_start',
+		'restore_step',
+		'restore_abort',
 	];
 
 	/**
@@ -81,7 +87,8 @@ final class CommandExecutor {
 	 * site le serveur d'un éditeur ou wordpress.org. `rollback_core` (1.18.0,
 	 * Rollback\Core\CoreRollbackCommand) réinstalle une version du cœur de WordPress.
 	 * `install_plugin_url` et `install_theme_url` (Install\InstallFromUrlCommand) font télécharger
-	 * et installer du code par le site.
+	 * et installer du code par le site. Les trois commandes `restore_*` (restauration en deux temps,
+	 * Backup\Restore\SiteRestoreCommands) téléchargent et préparent une copie du site.
 	 *
 	 * @var list<string>
 	 */
@@ -98,6 +105,9 @@ final class CommandExecutor {
 		'rollback_core',
 		'install_plugin_url',
 		'install_theme_url',
+		'restore_start',
+		'restore_step',
+		'restore_abort',
 	];
 
 	/**
@@ -208,12 +218,15 @@ final class CommandExecutor {
 				'get_release_notes'         => ( new ReleaseNotesCommand() )->run( (array) ( $payload ?? [] ) ),
 				'rollback_core'             => ( new CoreRollbackCommand( Services::make()->health ) )->run( (array) ( $payload ?? [] ) ),
 				'install_plugin_url', 'install_theme_url' => InstallFromUrlCommand::for_site()->run( $command, (array) ( $payload ?? [] ) ),
+				'restore_start', 'restore_step', 'restore_abort' => SiteRestoreCommands::run( $command, (array) ( $payload ?? [] ), self::restore_site() ),
 			};
 			$outcome = [
 				'status' => 'done',
 				'result' => $result,
 			];
 		} catch ( BackupRefused $e ) {
+			$outcome = $e->outcome();
+		} catch ( RestoreRefused $e ) {
 			$outcome = $e->outcome();
 		} catch ( ReleaseNotesRefused $e ) {
 			$outcome = $e->outcome();
@@ -267,6 +280,44 @@ final class CommandExecutor {
 		}
 
 		return $outcome;
+	}
+
+	/**
+	 * Site léger passé à SiteRestoreCommands : le module ne lit ni $wpdb ni les constantes du cœur.
+	 *
+	 * @return array{prefix: string, multisite: bool, siteurl: string, home: string, wp_version: string, connector_dir: string}
+	 */
+	private static function restore_site(): array {
+		global $wpdb, $wp_version;
+
+		return [
+			'prefix'        => (string) $wpdb->base_prefix,
+			'multisite'     => is_multisite(),
+			'siteurl'       => (string) get_option( 'siteurl' ),
+			'home'          => (string) get_option( 'home' ),
+			'wp_version'    => (string) $wp_version,
+			'connector_dir' => self::connector_relative_dir(),
+		];
+	}
+
+	/**
+	 * Dossier de l'extension relatif à ABSPATH ; '' s'il est hors d'ABSPATH ou si un lien est sur son chemin
+	 * (la restauration, qui ne sait pas l'exclure de ce qu'elle remplace, est alors refusée au départ).
+	 */
+	private static function connector_relative_dir(): string {
+		$abspath = rtrim( wp_normalize_path( ABSPATH ), '/' ) . '/';
+		$dir     = rtrim( wp_normalize_path( G2RD_CONNECTOR_DIR ), '/' ) . '/';
+		if ( ! str_starts_with( $dir, $abspath ) ) {
+			return '';
+		}
+		$relative = trim( substr( $dir, strlen( $abspath ) ), '/' );
+		$real_dir = realpath( $abspath . $relative );
+		$real_abs = realpath( $abspath );
+		if ( '' === $relative || false === $real_dir || false === $real_abs || wp_normalize_path( $real_dir ) !== rtrim( wp_normalize_path( $real_abs ), '/' ) . '/' . $relative ) {
+			return '';
+		}
+
+		return $relative;
 	}
 
 	/**
@@ -1178,8 +1229,8 @@ final class CommandExecutor {
 		$expired_timeouts = (array) $wpdb->get_col(
 			$wpdb->prepare(
 				"SELECT option_name FROM {$wpdb->options}
-				 WHERE option_name LIKE %s AND option_value < %d",
-				'_transient_timeout_%',
+				 WHERE option_name LIKE %s ESCAPE '!' AND option_value < %d",
+				SqlLike::escape( '_transient_timeout_' ) . '%',
 				$now
 			)
 		);

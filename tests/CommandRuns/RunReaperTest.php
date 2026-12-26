@@ -223,8 +223,8 @@ final class RunReaperTest extends TestCase {
 
 		self::assertSame( RunState::ABANDONED, $this->etat( $derniere ), 'Rangée après les conclues, elle est quand même atteinte.' );
 		self::assertSame(
-			"SELECT option_name, option_value FROM wp_options WHERE option_name LIKE '" . addslashes( 'g2rd\_cmdrun\_%' ) . "'"
-			. " AND ( option_value LIKE '" . addslashes( '%"state":"accepted"%' ) . "' OR option_value LIKE '" . addslashes( '%"state":"running"%' ) . "' ) LIMIT 2",
+			"SELECT option_name, option_value FROM wp_options WHERE option_name LIKE 'g2rd!_cmdrun!_%' ESCAPE '!'"
+			. " AND ( option_value LIKE '" . addslashes( '%"state":"accepted"%' ) . "' ESCAPE '!' OR option_value LIKE '" . addslashes( '%"state":"running"%' ) . "' ESCAPE '!' ) LIMIT 2",
 			$this->recherches()[0]
 		);
 	}

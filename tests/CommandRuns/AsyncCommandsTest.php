@@ -33,7 +33,7 @@ final class AsyncCommandsTest extends TestCase {
 		self::assertSame( AsyncCommands::EXCLUDED, array_values( array_unique( AsyncCommands::EXCLUDED ) ) );
 	}
 
-	public function test_les_dix_sept_commandes_longues_passent_en_arriere_plan_et_les_six_instantanees_restent_sur_command(): void {
+	public function test_les_vingt_commandes_longues_passent_en_arriere_plan_et_les_six_instantanees_restent_sur_command(): void {
 		$admises = AsyncCommands::ADMITTED;
 		$exclues = AsyncCommands::EXCLUDED;
 		sort( $admises );
@@ -52,6 +52,9 @@ final class AsyncCommandsTest extends TestCase {
 				'install_plugin_url',
 				'install_theme_url',
 				'optimize_database',
+				'restore_abort',
+				'restore_start',
+				'restore_step',
 				'rollback_core',
 				'rollback_plugin',
 				'update_core',

@@ -49,6 +49,7 @@ use G2RD\Connector\Backup\Keys\SigningKey;
 use G2RD\Connector\Backup\Keys\SiteKeyStore;
 use G2RD\Connector\Backup\Payload\PayloadFormat;
 use G2RD\Connector\Backup\Payload\PayloadWriter;
+use G2RD\Connector\Backup\Restore\RestoreState;
 use G2RD\Connector\Backup\State\BackupState;
 use G2RD\Connector\Backup\State\MainSite;
 use G2RD\Connector\Backup\Upload\PartUploader;
@@ -89,10 +90,10 @@ final class BackupJob {
 	private const MAX_CONTENT_SEGMENTS = 4095;
 
 	/** Lignes de la table des options du site principal jamais copiées dans le dump. */
-	private const EXCLUDED_OPTIONS = [ BackupState::OPTION, UpdateWitness::OPTION, SiteKeyStore::OPTION, SigningKey::OPTION ];
+	private const EXCLUDED_OPTIONS = [ BackupState::OPTION, UpdateWitness::OPTION, SiteKeyStore::OPTION, SigningKey::OPTION, RestoreState::OPTION ];
 
 	/** Dossiers d'autres sauvegardes et de caches, relatifs à la racine (filtre g2rd_connector_backup_excludes). */
-	private const DEFAULT_EXCLUDES = [ 'wp-content/cache', 'wp-content/upgrade', 'wp-content/updraft', 'wp-content/ai1wm-backups', 'wp-content/backups-dup-pro', 'wp-content/backups-dup-lite', 'wp-content/wpvividbackups', 'wp-content/g2rd-snapshots' ];
+	public const DEFAULT_EXCLUDES = [ 'wp-content/cache', 'wp-content/upgrade', 'wp-content/updraft', 'wp-content/ai1wm-backups', 'wp-content/backups-dup-pro', 'wp-content/backups-dup-lite', 'wp-content/wpvividbackups', 'wp-content/g2rd-snapshots' ];
 
 	private Sodium $sodium;
 

@@ -142,6 +142,14 @@ final class SnapshotInventoryTest extends SnapshotTestCase {
 				],
 				'last'                 => 'null',
 			],
+			// Restauration (plan M4, R2-2) : bloc de premier niveau, au repos et éteint.
+			'restore'           => [
+				'contract'             => 'int',
+				'enabled'              => 'bool',
+				'disabled_by_constant' => 'bool',
+				'phase'                => 'string',
+				'restore_id'           => 'null',
+			],
 			'environment'       => [
 				'version'                => 'int',
 				'php_sapi'               => 'string',

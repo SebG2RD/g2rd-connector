@@ -177,7 +177,7 @@ final class OptimizeDatabaseProgressTest extends TestCase {
 
 			/** @return list<string> */
 			public function get_col( string $sql ): array {
-				if ( ! str_contains( $sql, 'WHERE option_name LIKE %s AND option_value < %d' ) ) {
+				if ( ! str_contains( $sql, "WHERE option_name LIKE %s ESCAPE '!' AND option_value < %d" ) ) {
 					throw new \LogicException( 'Recherche non prévue : ' . $sql );
 				}
 				return $this->transients;

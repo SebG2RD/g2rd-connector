@@ -112,7 +112,8 @@ final class UsedTicketsTest extends TestCase {
 	public function test_la_purge_cherche_le_prefixe_echappe(): void {
 		UsedTickets::purge( self::NOW );
 
-		self::assertStringContainsString( "LIKE 'g2rd\\_login\\_used\\_%'", $GLOBALS['wpdb']->queries[0] );
+		self::assertStringContainsString( "LIKE 'g2rd!_login!_used!_%' ESCAPE '!'", $GLOBALS['wpdb']->queries[0] );
+		self::assertStringNotContainsString( '\\', $GLOBALS['wpdb']->queries[0], 'Aucun antislash : muet sous NO_BACKSLASH_ESCAPES.' );
 		self::assertStringContainsString( 'LIMIT 500', $GLOBALS['wpdb']->queries[0] );
 	}
 
