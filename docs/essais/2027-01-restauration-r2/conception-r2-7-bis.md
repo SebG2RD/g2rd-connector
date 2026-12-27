@@ -25,7 +25,7 @@ avec le début de l'instruction. Conséquences :
 
 ## 2. Ce qui est scellé (le « report »)
 
-Contenu JSON (`JSON_THROW_ON_ERROR`, jamais `unserialize`), valeurs binaires en base64 (les noms de tables sont « en octets », non forcément UTF-8) :
+La longueur de l'instruction en attente n'est pas écrite : elle est recalculée (`somme(lens) - skip`) et recontrôlée après la relecture. Contenu JSON (`JSON_THROW_ON_ERROR`, jamais `unserialize`), valeurs binaires en base64 (les noms de tables sont « en octets », non forcément UTF-8) :
 
 | Champ | Sens |
 | --- | --- |
@@ -34,9 +34,8 @@ Contenu JSON (`JSON_THROW_ON_ERROR`, jamais `unserialize`), valeurs binaires en 
 | `urls` | `siteurl` et `home` vus dans la table des options (restent hors de l'état en base : constat 6 de la revue) |
 | `from`, `skip`, `lens` | rang (dans la liste des segments `db`) du segment où commence l'instruction en attente, octets de SQL à sauter dans ce segment, longueurs en SQL des segments `from` à `next - 1` |
 | `bytes_before` | octets de SQL des segments avant `from` (le total en clair compte chaque octet une fois) |
-| `pending` | longueur de l'instruction en attente, recontrôlée après la relecture |
 
-Taille bornée à 2 Mio (`MAX_CARRY_BYTES`) : au-delà (des dizaines de milliers de tables), refus `restore_db_too_large`.
+Taille bornée à 2 Mio (`DbCarry::MAX_PLAIN_BYTES`) : au-delà (des dizaines de milliers de tables), refus `restore_db_too_large`.
 
 ## 3. Scellement
 
@@ -58,7 +57,7 @@ Taille bornée à 2 Mio (`MAX_CARRY_BYTES`) : au-delà (des dizaines de milliers
 ```
 (aucun report) --tranche, un segment au moins lu, échéance atteinte, il en reste--> report n°1 (next = segments lus, ancre dans stage)
 report n°k     --tranche : ouvre k, relit l'instruction en attente, lit >= 1 segment neuf--> report n°k+1 | fin de passe
-fin de passe   : finish() de DumpStatements, tous les reports retirés, stage['db_carry'] = null, étape suivante (files)
+fin de passe   : finish() de DumpStatements, stage['db_carry'] = null (les reports restants ne sont PAS retirés ici : une tranche tuée reviendrait à l'ancre précédente ; ils le sont au début de la tranche suivante, quand l'état enregistré porte db_carry = null, et à la clôture), étape suivante (files)
 ```
 
 - **Progression garantie** : une tranche lit au moins un segment neuf avant de tester l'échéance (la relecture n'est jamais interrompue).
@@ -85,7 +84,7 @@ Nouveau code `restore_db_too_large` (« base trop volumineuse », quoi / cause /
 Valeurs (constantes nommées, **à trancher par le propriétaire**) :
 
 - `MAX_DB_SQL_BYTES` = 2 Gio de SQL. Le banc a mesuré 1,2 Gio (20 Mio/s) ; la reprise le rend faisable, le plafond ne doit pas le refuser. Au-delà, le goulot est l'import (R3), non mesuré.
-- `MAX_DB_SEGMENT_BYTES` = 256 Mio (compressé et chiffré). Le dépassement d'une tranche est d'un segment : un segment de 64 Mio (taille cible des parties) coûte environ 3 s ; 256 Mio resteraient sous le plafond de 50 s.
+- `MAX_DB_SEGMENT_BYTES` = 64 Mio (compressé et chiffré, la taille cible des parties). Une tranche relit l'instruction en attente puis un segment neuf : à 256 Mio elle pourrait dépasser `max_execution_time` (30 s) et être tuée en boucle ; à 64 Mio elle coûte environ 3 s.
 
 ## 7. Effet sur les tranches et les moteurs
 
