@@ -139,7 +139,14 @@ final class StagerDbResumeTest extends BackupTestCase {
 	 * @return array<string, mixed>
 	 */
 	private function sauvegarde( int $coupe, array $extra = [] ): array {
-		return SauvegardeFabriquee::build( $this->dir, $extra + [ 'tables' => $this->options(), 'db_segment_bytes' => $coupe, 'files' => [ 'a.txt' => 'A' ] ] );
+		return SauvegardeFabriquee::build(
+			$this->dir,
+			$extra + [
+				'tables' => $this->options(),
+				'db_segment_bytes' => $coupe,
+				'files' => [ 'a.txt' => 'A' ],
+			]
+		);
 	}
 
 	/**
@@ -303,6 +310,27 @@ final class StagerDbResumeTest extends BackupTestCase {
 		self::assertSame( [], $this->carry_files() );
 	}
 
+	public function test_tranche_tuee_apres_la_fin_de_la_passe_db_est_refaite_sans_report_invalide(): void {
+		$b      = $this->sauvegarde( 300 );
+		$stager = $this->stager();
+		$stage  = [];
+		$rejouee = false;
+		for ( $i = 0; $i < 200 && ! ( $stage['done'] ?? false ); $i++ ) {
+			$apres = $stager->advance( [ $b ], $stage, time() - 1 );
+			if ( null !== ( $stage['db_carry'] ?? null ) && null === $apres['db_carry'] ) {
+				// La tranche qui termine la passe db est tuée avant l'enregistrement de l'état : l'état d'avant, avec son ancre, revient.
+				$rejoue  = $stager->advance( [ $b ], $stage, time() - 1 );
+				$rejouee = true;
+				self::assertSame( $apres['step'], $rejoue['step'] );
+			}
+			$stage = $apres;
+		}
+
+		self::assertTrue( $rejouee );
+		self::assertTrue( $stage['done'] );
+		self::assertSame( [], $this->carry_files() );
+	}
+
 	public function test_deux_sauvegardes_chainees_ont_chacune_leurs_rapports(): void {
 		$full = $this->sauvegarde( 400 );
 		$inc  = SauvegardeFabriquee::build(
@@ -402,13 +430,47 @@ final class StagerDbResumeTest extends BackupTestCase {
 	public function test_report_echange_avec_celui_d_une_autre_restauration_refuse(): void {
 		[ $stager, $b, $stage ] = $this->avec_un_report();
 		$autre_dir = RestoreDir::for( 'ffeeddccbbaa99887766554433221100' );
-		$b2        = SauvegardeFabriquee::build( $autre_dir, [ 'tables' => $this->options(), 'db_segment_bytes' => 300, 'files' => [ 'a.txt' => 'A' ], 'backup_id' => $b['backup_id'], 'secret' => $b['secret'] ] );
+		$b2        = SauvegardeFabriquee::build(
+			$autre_dir,
+			[
+				'tables' => $this->options(),
+				'db_segment_bytes' => 300,
+				'files' => [ 'a.txt' => 'A' ],
+				'backup_id' => $b['backup_id'],
+				'secret' => $b['secret'],
+			]
+		);
 		$autre     = new Stager(
 			new SegmentReader( new Hpke( new Sodium() ) ),
 			new RestoreExclusions( 'wp-content/plugins/g2rd-connector', null ),
 			$autre_dir,
 			new DiskBudget( $autre_dir, static fn (): ?int => PHP_INT_MAX >> 2 ),
-			new StageChecks( [ 'prefix' => 'wp_', 'multisite' => false, 'siteurl' => self::URL, 'home' => self::URL, 'wp_version' => '6.8', 'php_version' => PHP_VERSION, 'abspath' => $this->site, 'content_dir' => $this->site . '/wp-content', 'private_dir' => WorkDir::private_dir(), 'live_tables' => [], 'live_foreign_keys' => false, 'grants_ok' => true, 'tag' => 'ffeeddccbbaa', 'return_tags' => [], 'max_execution_time' => 30, 'walk_excluded' => [] ], $autre_dir, new RestoreExclusions( 'wp-content/plugins/g2rd-connector', null ), static fn ( string $p ) => stat( $p ), static fn (): bool => false, static fn (): float => 1.0, static fn (): float => 1000000.0 )
+			new StageChecks(
+				[
+					'prefix' => 'wp_',
+					'multisite' => false,
+					'siteurl' => self::URL,
+					'home' => self::URL,
+					'wp_version' => '6.8',
+					'php_version' => PHP_VERSION,
+					'abspath' => $this->site,
+					'content_dir' => $this->site . '/wp-content',
+					'private_dir' => WorkDir::private_dir(),
+					'live_tables' => [],
+					'live_foreign_keys' => false,
+					'grants_ok' => true,
+					'tag' => 'ffeeddccbbaa',
+					'return_tags' => [],
+					'max_execution_time' => 30,
+					'walk_excluded' => [],
+				],
+				$autre_dir,
+				new RestoreExclusions( 'wp-content/plugins/g2rd-connector', null ),
+				static fn ( string $p ) => stat( $p ),
+				static fn (): bool => false,
+				static fn (): float => 1.0,
+				static fn (): float => 1000000.0
+			)
 		);
 		// Même clé éphémère, même identifiant de sauvegarde, même contenu : seul le dossier (donc l'identifiant de la restauration) diffère.
 		copy( $this->dir . '/dbcarry-' . $b['backup_id'] . '-1.bin', $autre_dir . '/dbcarry-' . $b['backup_id'] . '-1.bin' );
@@ -424,7 +486,17 @@ final class StagerDbResumeTest extends BackupTestCase {
 
 	public function test_report_d_une_autre_sauvegarde_de_la_chaine_refuse(): void {
 		$full = $this->sauvegarde( 400 );
-		$inc  = SauvegardeFabriquee::build( $this->dir, [ 'type' => 'incremental', 'parent' => $full['backup_id'], 'tables' => $this->options(), 'db_segment_bytes' => 400, 'files' => [ 'b.txt' => 'B' ], 'unchanged' => [ 'a.txt' => 'A' ] ] );
+		$inc  = SauvegardeFabriquee::build(
+			$this->dir,
+			[
+				'type' => 'incremental',
+				'parent' => $full['backup_id'],
+				'tables' => $this->options(),
+				'db_segment_bytes' => 400,
+				'files' => [ 'b.txt' => 'B' ],
+				'unchanged' => [ 'a.txt' => 'A' ],
+			]
+		);
 		$stager = $this->stager();
 		$stage  = [];
 		for ( $i = 0; $i < 100; $i++ ) {
@@ -584,10 +656,22 @@ final class StagerDbResumeTest extends BackupTestCase {
 	public function test_assert_db_size_sur_un_index(): void {
 		$index = [
 			'segments' => [
-				[ 'kind' => 'db', 'bytes' => 100 ],
-				[ 'kind' => 'db', 'bytes' => 100 ],
-				[ 'kind' => 'files', 'bytes' => 999999 ],
-				[ 'kind' => 'manifest', 'bytes' => 999999 ],
+				[
+					'kind' => 'db',
+					'bytes' => 100,
+				],
+				[
+					'kind' => 'db',
+					'bytes' => 100,
+				],
+				[
+					'kind' => 'files',
+					'bytes' => 999999,
+				],
+				[
+					'kind' => 'manifest',
+					'bytes' => 999999,
+				],
 			],
 		];
 		Stager::assert_db_size( $index, 200, 100 ); // exactement aux plafonds : admis ; les autres natures ne comptent pas.
@@ -595,7 +679,7 @@ final class StagerDbResumeTest extends BackupTestCase {
 		$this->assert_refus( RestoreRefused::DB_TOO_LARGE, static fn () => Stager::assert_db_size( $index, 200, 99 ), 'segment' );
 		Stager::assert_db_size( $index ); // plafonds par défaut.
 		self::assertGreaterThanOrEqual( 1288490188, Stager::MAX_DB_SQL_BYTES, 'ne refuse pas les 1,2 Gio du banc R2-11' );
-		self::assertGreaterThan( 64 * 1048576, Stager::MAX_DB_SEGMENT_BYTES, 'ne refuse pas un segment de la taille cible (64 Mio)' );
+		self::assertGreaterThanOrEqual( 64 * 1048576, Stager::MAX_DB_SEGMENT_BYTES, 'ne refuse pas un segment de la taille cible (64 Mio)' );
 	}
 
 	public function test_le_message_de_la_base_trop_volumineuse_dit_quoi_cause_action(): void {

@@ -43,7 +43,7 @@ final class Stager {
 	 * Plafond provisoire d'un segment `db` (compressé et chiffré, d'après l'index) : le dépassement de la tranche est d'un segment
 	 * (le banc R2-11 donne 2,6 s pour 53 Mo ; la taille cible d'un segment est de 64 Mio). À trancher par le propriétaire.
 	 */
-	public const MAX_DB_SEGMENT_BYTES = 268435456;
+	public const MAX_DB_SEGMENT_BYTES = 67108864;
 
 	/**
 	 * Plafond provisoire du SQL d'une sauvegarde (2 Gio) : le banc R2-11 a mesuré 1,2 Gio (20 Mio/s), que la reprise rend faisable ;
@@ -119,6 +119,11 @@ final class Stager {
 		}
 		if ( null !== $stage['db_carry'] && 'db' !== $stage['step'] ) { // un report n'existe que pendant la passe `db` : l'état a été modifié.
 			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+		if ( null === $stage['db_carry'] ) { // l'état enregistré ne réclame plus aucun report : retrait ici et non en fin de passe, car une tranche tuée revient à l'ancre précédente.
+			foreach ( $backups as $backup ) {
+				$this->carry->discard( $backup['backup_id'] );
+			}
 		}
 		$this->indexes   = [];
 		$this->manifests = [];
@@ -465,7 +470,6 @@ final class Stager {
 		if ( $stage['backup'] + 1 >= count( $backups ) ) { // comparé ici, sur la dernière : les valeurs, sans borne, ne passent pas dans l'état (revue, constat 6).
 			$this->checks->compare_urls( $urls );
 		}
-		$this->carry->discard( $backup['backup_id'] );
 		$stage['db_carry']                     = null;
 		$stage['dump'][ $backup['backup_id'] ] = [
 			'foreign_keys' => $done['foreign_keys'],
