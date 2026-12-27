@@ -26,6 +26,7 @@ use G2RD\Connector\Backup\Format\SegmentReader;
 use G2RD\Connector\Backup\Payload\PayloadError;
 use G2RD\Connector\Backup\Payload\PayloadStream;
 use G2RD\Connector\Backup\Run\WorkDir;
+use G2RD\Connector\Support\ArrayShape;
 
 /**
  * @phpstan-type Backup array{backup_id: string, index_sha256: string, resealed: array<int, array{enc: string, sealed_dek: string}>, secret: string}
@@ -600,7 +601,7 @@ final class Stager {
 		$keys = [ 'v', 'point', 'urls', 'from', 'skip', 'lens', 'bytes_before' ];
 		if ( ! is_array( $data ) || array_keys( $data ) !== $keys || 1 !== $data['v'] || ! is_array( $data['point'] ) || ! is_array( $data['urls'] )
 			|| ! is_int( $data['from'] ) || $data['from'] < 0 || ! is_int( $data['skip'] ) || $data['skip'] < 0
-			|| ! is_int( $data['bytes_before'] ) || $data['bytes_before'] < 0 || ! is_array( $data['lens'] ) || ! array_is_list( $data['lens'] ) ) {
+			|| ! is_int( $data['bytes_before'] ) || $data['bytes_before'] < 0 || ! is_array( $data['lens'] ) || ! ArrayShape::is_list( $data['lens'] ) ) {
 			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		foreach ( $data['lens'] as $length ) {
@@ -609,12 +610,12 @@ final class Stager {
 			}
 		}
 		$point = $data['point'];
-		if ( array_keys( $point ) !== [ 'header', 'count', 'ended', 'dropped', 'tables', 'foreign_keys' ] || ! is_array( $point['tables'] ) || ! array_is_list( $point['tables'] ) ) {
+		if ( array_keys( $point ) !== [ 'header', 'count', 'ended', 'dropped', 'tables', 'foreign_keys' ] || ! is_array( $point['tables'] ) || ! ArrayShape::is_list( $point['tables'] ) ) {
 			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$tables = [];
 		foreach ( $point['tables'] as $pair ) {
-			$name = is_array( $pair ) && 2 === count( $pair ) && array_is_list( $pair ) && is_string( $pair[0] ) ? base64_decode( $pair[0], true ) : false;
+			$name = is_array( $pair ) && 2 === count( $pair ) && ArrayShape::is_list( $pair ) && is_string( $pair[0] ) ? base64_decode( $pair[0], true ) : false;
 			if ( false === $name || isset( $tables[ $name ] ) ) {
 				throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 			}
