@@ -69,6 +69,6 @@ docker compose --profile outils down -v     # retire aussi les volumes du banc (
 
 ## Limites connues
 
-- La bascule des fichiers à froid sur l'arbre d'un site réel n'est PAS mesurée (aucune copie de site).
+- La bascule des fichiers à froid sur l'arbre d'un site réel n'est PAS mesurée (aucune copie de site) ; elle l'est sur un arbre de substitution : voir `mesure-froid/README.md` et `docs/essais/2027-01-restauration-r2/mesure-bascule-froid.md`.
 - La couche de signature de la route REST (en-têtes `x-g2rd-*`, fenêtre de 300 s, nonce) n'est pas exercée.
 - Un vidage du cache disque à froid n'est pas fait (non utilisé : aucune mesure de bascule).
