@@ -22,15 +22,37 @@ final class SwitchEstimate {
 	public const SAMPLE = 200;
 
 	/**
+	 * Coût fixe de la relecture d'un blob à froid (ouverture, lecture du premier bloc), en millisecondes par fichier.
+	 * Origine : mesure à froid sur un arbre de SUBSTITUTION de 100 466 fichiers / 8,87 Gio (docs/essais/2027-01-restauration-r2/mesure-bascule-froid.md) :
+	 * 0,37 ms sous 4 Kio, 0,53 ms jusqu'à 32 Kio, 1,13 ms jusqu'à 256 Kio, soit ≈ 0,7 ms en moyenne sur cet arbre. Arrondi à 1,1 ms pour rester
+	 * du côté sûr (surestimer plutôt que sous-estimer : un vrai site est plus fragmenté que l'arbre de mesure, écrit d'un trait).
+	 * À REFAIRE sur le site réel : la mesure réelle n'est pas faite.
+	 */
+	public const COLD_READ_MS_PER_FILE = 1.1;
+
+	/**
+	 * Débit de lecture à froid des gros fichiers, en octets par milliseconde (≈ 500 Mio/s mesurés pour les fichiers de 10 Mio et plus,
+	 * même arbre de substitution, même réserve) : terme par octet, ajouté au hachage mesuré en mémoire.
+	 */
+	public const COLD_READ_BYTES_PER_MS = 524288.0;
+
+	/**
 	 * Deux renommages par fichier (mise de côté, mise en place) et par table, plus la relecture de
-	 * l'empreinte de chaque blob dans la requête (I3) et le parcours du site vivant (mesuré par
-	 * final_checks() avec FileWalker).
+	 * l'empreinte de chaque blob dans la requête (I3) : hachage (débit mesuré en mémoire) + lecture à froid
+	 * (terme par fichier + terme par octet), plus le parcours du site vivant (mesuré par final_checks() avec FileWalker).
+	 * Le terme par fichier s'applique dès qu'il y a des fichiers (même vides : l'ouverture se paie) ; les termes par octet, seulement s'il y a des octets.
 	 */
 	public static function estimate_ms( int $files, int $tables, float $rename_us, int $hash_bytes, float $hash_bytes_per_ms, int $walk_ms ): int {
-		$renames = ( 2 * $files + 2 * $tables ) * $rename_us / 1000;
-		$hashing = $hash_bytes > 0 ? $hash_bytes / max( 1.0, $hash_bytes_per_ms ) : 0.0;
+		$renames = self::renames_ms( $files, $tables, $rename_us );
+		$hashing = ( $hash_bytes > 0 ? $hash_bytes / max( 1.0, $hash_bytes_per_ms ) + $hash_bytes / self::COLD_READ_BYTES_PER_MS : 0.0 )
+			+ $files * self::COLD_READ_MS_PER_FILE;
 
 		return (int) ceil( $renames + $hashing + $walk_ms );
+	}
+
+	/** Renommages seuls (deux par fichier et par table), en millisecondes : le terme de ReturnPoint, sans relecture. */
+	public static function renames_ms( int $files, int $tables, float $rename_us ): float {
+		return ( 2 * $files + 2 * $tables ) * $rename_us / 1000;
 	}
 
 	/** Débit de SHA-256 sur ce serveur, en octets par milliseconde (8 Mio hachés en mémoire). */
