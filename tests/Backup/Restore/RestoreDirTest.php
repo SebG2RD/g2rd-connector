@@ -107,6 +107,19 @@ final class RestoreDirTest extends TestCase {
 		self::assertDirectoryExists( $dir, 'le dossier reste tant qu\'il n\'est pas vide' );
 	}
 
+	public function test_remove_retire_les_reports_scelles_de_la_passe_db_et_leurs_temporaires(): void {
+		$dir    = RestoreDir::for( self::ID );
+		$backup = str_repeat( 'b', 32 );
+		foreach ( [ 'dbcarry-' . $backup . '-1.bin', 'dbcarry-' . $backup . '-12.bin', 'dbcarry-' . $backup . '-2.bin.0123456789abcdef.tmp' ] as $name ) {
+			file_put_contents( $dir . '/' . $name, 'scelle' );
+		}
+		file_put_contents( $dir . '/dbcarry-' . $backup . '-x.bin', 'nom étranger' );
+
+		RestoreDir::remove( self::ID );
+
+		self::assertSame( [ 'dbcarry-' . $backup . '-x.bin' ], self::contenu( $dir ), 'seuls les noms du module sont retirés' );
+	}
+
 	public function test_remove_efface_le_dossier_quand_il_ne_reste_que_les_noms_du_module(): void {
 		$dir = RestoreDir::for( self::ID );
 		file_put_contents( $dir . '/staged.jsonl', 'x' );

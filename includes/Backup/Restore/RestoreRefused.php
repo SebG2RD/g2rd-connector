@@ -90,6 +90,12 @@ final class RestoreRefused extends \RuntimeException {
 	/** Raison d'un retour arrière d'office (R3-5), écrite au rapport ; jamais levée comme refus d'une commande. */
 	public const SWITCH_INTERRUPTED = 'restore_switch_interrupted';
 
+	/** Base de la sauvegarde au-delà de ce que la préparation sait lire en tranches (plafond de taille, R2-7 bis) ; définitif. */
+	public const DB_TOO_LARGE = 'restore_db_too_large';
+
+	/** Report scellé de la passe db absent, altéré, rejoué ou échangé (R2-7 bis) ; définitif, jamais de repli en clair. */
+	public const DB_CARRY_INVALID = 'restore_db_carry_invalid';
+
 	/** Tous les codes, dans l'ordre du plan. */
 	public const CODES = [
 		self::DISABLED,
@@ -126,6 +132,8 @@ final class RestoreRefused extends \RuntimeException {
 		self::SALTS_CHANGED,
 		self::REVERT_CONFLICT,
 		self::SWITCH_INTERRUPTED,
+		self::DB_TOO_LARGE,
+		self::DB_CARRY_INVALID,
 	];
 
 	/**
@@ -232,6 +240,8 @@ final class RestoreRefused extends \RuntimeException {
 			self::SALTS_CHANGED           => __( 'Les clés secrètes (sels) de wp-config.php ont changé depuis le début de cette restauration : elle est arrêtée sans rien déplacer. Cause probable : sels renouvelés à la main ou par une extension de sécurité. Action : remettre les sels d’avant si possible, puis contacter le support G2RD, qui dispose du point de retour.', 'g2rd-connector' ),
 			self::REVERT_CONFLICT         => __( 'Le retour à l’état d’avant n’a pas été lancé : rien n’a été touché, le site reste tel qu’il est. Cause probable : le site a changé depuis la restauration d’une façon qui empêche de la défaire sans risque (fichier remplacé par un lien ou un dossier, table renommée, point de retour modifié, dossier non inscriptible). Action : contacter le support G2RD, qui dispose du point de retour.', 'g2rd-connector' ),
 			self::SWITCH_INTERRUPTED      => __( 'La bascule du site a été interrompue en route : elle a été défaite d’office et le site est revenu à son état d’avant. Cause probable : requête coupée par le serveur (délai, mémoire) ou hébergeur redémarré. Action : aucune pour le site ; contacter le support G2RD avant de relancer la restauration.', 'g2rd-connector' ),
+			self::DB_TOO_LARGE            => __( 'La base de données de cette sauvegarde est trop volumineuse pour être préparée sur ce site : elle ne sera pas restaurée et rien n’a été modifié. Cause probable : la copie de la base dépasse la taille maximale que le connecteur sait relire en plusieurs étapes (ou compte un segment ou un nombre de tables démesurés). Action : choisir une sauvegarde plus ancienne et plus petite, ou contacter le support G2RD ; en dernier recours, utiliser la sauvegarde de l’hébergeur.', 'g2rd-connector' ),
+			self::DB_CARRY_INVALID        => __( 'La lecture de la base de cette sauvegarde ne peut pas reprendre là où elle s’était arrêtée : la restauration est arrêtée et rien n’a été modifié sur le site. Cause probable : le fichier de reprise de la restauration a été modifié, remplacé ou effacé, ou l’état de la restauration est revenu en arrière. Action : relancer la restauration depuis le manager ; si cela se répète, prévenir le support G2RD.', 'g2rd-connector' ),
 			default                       => throw new \InvalidArgumentException( 'Code de refus de restauration sans message : ' . esc_html( $code ) ),
 		};
 	}

@@ -433,6 +433,7 @@ final class SiteRestoreJob {
 			);
 			$fields = $checked['index'];
 			$this->assert_chain( $fields, $backup, $position > 0 ? (string) $backups[ $position - 1 ]['backup_id'] : null, (string) $state['scope'] );
+			Stager::assert_db_size( $fields ); // plafond de taille sur l'index signé (R2-7 bis) : refusé avant tout téléchargement.
 			$resealed = self::resealed( $entry['resealed'] ?? null, count( $fields['segments'] ) );
 			$site     = [
 				'host'   => $checked['attestation']['read_host'],

@@ -104,6 +104,11 @@ final class Sodium {
 
 	private const SIGNATURE_BYTES = 64;
 
+	/** Nonce de XChaCha20-Poly1305 et étiquette d'authentification (report scellé de la restauration). */
+	public const AEAD_NONCE_BYTES = 24;
+
+	public const AEAD_TAG_BYTES = 16;
+
 	/** L = 2²⁵² + 27742317777372353535851937790883648493, ordre du sous-groupe principal, petit-boutiste. */
 	private const GROUP_ORDER = 'edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010';
 
@@ -309,6 +314,66 @@ final class Sodium {
 	}
 
 	/**
+	 * Chiffrement authentifié XChaCha20-Poly1305 IETF (report scellé de la passe `db` d'une restauration,
+	 * plan M4 R2-7 bis). Rend le chiffré suivi de l'étiquette (16 octets). Le nonce de 24 octets est
+	 * tiré au hasard par l'appelant, un par message. Sodium_compat en PHP pur : environ 0,37 Mio/s
+	 * (mesure du 27/12/2026) ; réserver ce moteur à des messages de quelques Kio à quelques centaines de Kio.
+	 *
+	 * @param string $key       Clé de 32 octets (sous-clé HKDF, jamais une clé réemployée ailleurs).
+	 * @param string $nonce     Nonce de 24 octets.
+	 * @param string $aad       Données associées, authentifiées et non chiffrées.
+	 * @param string $plaintext Clair.
+	 *
+	 * @throws FormatError CRYPTO_UNAVAILABLE sans moteur ou si le moteur échoue.
+	 * @throws \InvalidArgumentException Longueur de clé ou de nonce fausse : erreur de programmation.
+	 */
+	public function aead_seal( string $key, string $nonce, string $aad, string $plaintext ): string {
+		$backend = $this->engine();
+		self::check_aead_lengths( $key, $nonce );
+		try {
+			return self::BACKEND_NATIVE === $backend ? self::aead_seal_native( $key, $nonce, $aad, $plaintext ) : self::aead_seal_compat( $key, $nonce, $aad, $plaintext );
+		} catch ( \SodiumException ) {
+			throw new FormatError( FormatError::CRYPTO_UNAVAILABLE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- code stable du format (constante), sans le message d'origine.
+		}
+	}
+
+	/**
+	 * Ouvre un message de aead_seal(). Ne lève jamais pour des octets reçus : étiquette fausse, chiffré
+	 * tronqué ou altéré, mauvaises données associées, autre clé ou autre nonce rendent null.
+	 *
+	 * @param string $key    Clé de 32 octets.
+	 * @param string $nonce  Nonce de 24 octets.
+	 * @param string $aad    Données associées de l'écriture.
+	 * @param string $sealed Chiffré suivi de l'étiquette.
+	 *
+	 * @throws FormatError CRYPTO_UNAVAILABLE sans moteur : une panne n'est pas un message altéré.
+	 * @throws \InvalidArgumentException Longueur de clé ou de nonce fausse : erreur de programmation.
+	 */
+	public function aead_open( string $key, string $nonce, string $aad, string $sealed ): ?string {
+		$backend = $this->engine();
+		self::check_aead_lengths( $key, $nonce );
+		if ( strlen( $sealed ) < self::AEAD_TAG_BYTES ) {
+			return null;
+		}
+		try {
+			$plain = self::BACKEND_NATIVE === $backend ? self::aead_open_native( $key, $nonce, $aad, $sealed ) : self::aead_open_compat( $key, $nonce, $aad, $sealed );
+		} catch ( \Throwable ) {
+			return null; // étiquette fausse (\SodiumException en compat) : refus, jamais une panne.
+		}
+
+		return is_string( $plain ) ? $plain : null;
+	}
+
+	/**
+	 * @throws \InvalidArgumentException Longueur de clé ou de nonce fausse.
+	 */
+	private static function check_aead_lengths( string $key, string $nonce ): void {
+		if ( self::KEY_BYTES !== strlen( $key ) || self::AEAD_NONCE_BYTES !== strlen( $nonce ) ) {
+			throw new \InvalidArgumentException( 'XChaCha20-Poly1305 impossible : la clé doit faire 32 octets et le nonce 24. Cause probable : erreur de programmation (sous-clé ou nonce mal construits). Action : passer une clé tirée de Hkdf::expand() et un nonce de random_bytes( 24 ).' );
+		}
+	}
+
+	/**
 	 * Efface des octets secrets (clé, sous-clé, clair) après usage. Ne lève jamais.
 	 *
 	 * En natif, sodium_memzero() écrase la mémoire de la chaîne (si elle n'est pas partagée) et
@@ -463,6 +528,30 @@ final class Sodium {
 	}
 
 	/**
+	 * XChaCha20-Poly1305 IETF natif : chiffré suivi de l'étiquette.
+	 *
+	 * @param non-empty-string $key   Clé de 32 octets, longueur contrôlée par l'appelant.
+	 * @param non-empty-string $nonce Nonce de 24 octets, longueur contrôlée par l'appelant.
+	 *
+	 * @throws \SodiumException Échec de l'extension.
+	 */
+	private static function aead_seal_native( string $key, string $nonce, string $aad, string $plaintext ): string {
+		return sodium_crypto_aead_xchacha20poly1305_ietf_encrypt( $plaintext, $aad, $nonce, $key );
+	}
+
+	/**
+	 * Ouverture native : false si l'étiquette ne correspond pas.
+	 *
+	 * @param non-empty-string $key   Clé de 32 octets, longueur contrôlée par l'appelant.
+	 * @param non-empty-string $nonce Nonce de 24 octets, longueur contrôlée par l'appelant.
+	 *
+	 * @return string|false
+	 */
+	private static function aead_open_native( string $key, string $nonce, string $aad, string $sealed ) {
+		return sodium_crypto_aead_xchacha20poly1305_ietf_decrypt( $sealed, $aad, $nonce, $key );
+	}
+
+	/**
 	 * Paire Ed25519 native ; la paire concaténée de sodium est effacée.
 	 *
 	 * @param non-empty-string $seed Graine de 32 octets, longueur contrôlée par l'appelant.
@@ -561,6 +650,26 @@ final class Sodium {
 		return null === $public_key
 			? \ParagonIE_Sodium_Compat::crypto_scalarmult_base( $secret )
 			: \ParagonIE_Sodium_Compat::crypto_scalarmult( $secret, $public_key );
+	}
+
+	/**
+	 * XChaCha20-Poly1305 IETF de sodium_compat, PHP pur (le repli sur l'extension est coupé : $dontFallback).
+	 *
+	 * @throws \SodiumException Échec de sodium_compat.
+	 */
+	private static function aead_seal_compat( string $key, string $nonce, string $aad, string $plaintext ): string {
+		return \ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_encrypt( $plaintext, $aad, $nonce, $key, true );
+	}
+
+	/**
+	 * Ouverture par sodium_compat : lève \SodiumException si l'étiquette ne correspond pas.
+	 *
+	 * @return string|false
+	 *
+	 * @throws \SodiumException Étiquette fausse.
+	 */
+	private static function aead_open_compat( string $key, string $nonce, string $aad, string $sealed ) {
+		return \ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_decrypt( $sealed, $aad, $nonce, $key, true );
 	}
 
 	/**

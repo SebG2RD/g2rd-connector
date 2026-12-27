@@ -458,6 +458,25 @@ final class SiteRestoreJobTest extends BackupTestCase {
 		self::assertDirectoryDoesNotExist( $this->dossier() );
 	}
 
+	public function test_base_trop_volumineuse_refusee_des_l_index_signe_sans_rien_ecrire(): void {
+		$job = $this->job();
+		$job->start( $this->demande(), self::NOW );
+		$b      = $this->fabriquer( 0 );
+		$chemin = $this->source . '/index-' . $b['backup_id'] . '.bin';
+		$champs = BackupIndex::parse( (string) file_get_contents( $chemin ) );
+		self::assertSame( 'db', $champs['segments'][0]['kind'] );
+		$champs['segments'][0]['bytes'] = Stager::MAX_DB_SEGMENT_BYTES + 1; // l'index (signé par la charge de l'essai) annonce un segment `db` démesuré.
+		file_put_contents( $chemin, BackupIndex::encode( $champs ) );
+
+		$this->assert_refus( RestoreRefused::DB_TOO_LARGE, fn () => $job->step( $this->autoriser_charge( 1 ), self::NOW ) );
+
+		$etat = $this->etat();
+		self::assertSame( 'failed', $etat['phase'] );
+		self::assertSame( 'restore_db_too_large', $etat['last']['code'] );
+		self::assertNull( $etat['backups'][0]['ephemeral']['secret_enc'], 'secret effacé' );
+		self::assertDirectoryDoesNotExist( $this->dossier(), 'rien n\'a été écrit : ni index, ni segment' );
+	}
+
 	public function test_attestation_non_clean(): void {
 		$job = $this->job();
 		$job->start( $this->demande(), self::NOW );

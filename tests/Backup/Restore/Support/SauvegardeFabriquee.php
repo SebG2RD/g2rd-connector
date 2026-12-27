@@ -33,7 +33,7 @@ final class SauvegardeFabriquee {
 	/**
 	 * @param string $dir  Dossier de la restauration : les segments et l'index y sont écrits comme SegmentDownloader l'aurait fait.
 	 * @param Spec   $spec Clés : type, parent, prefix, charset, tables, raw_dump_tail, files, dirs, links, unchanged, deleted,
-	 *                     unreadable, chunk, records_per_segment, gap (octets sautés avant le 2e morceau d'un fichier),
+	 *                     unreadable, chunk, records_per_segment, db_segment_bytes (taille en octets d'un segment db : le dump est coupé là, au milieu d'une instruction au besoin), gap (octets sautés avant le 2e morceau d'un fichier),
 	 *                     bad_sha (chemins à l'empreinte fausse dans le manifeste), manifest_size (chemin => taille fausse),
 	 *                     raw_lines (lignes `file` du manifeste ajoutées telles quelles, sans fichier), unlisted (chemin => contenu écrit dans un segment
 	 *                     sans ligne de manifeste), head (surcharges de la tête du manifeste), secret (clé éphémère).
@@ -61,6 +61,7 @@ final class SauvegardeFabriquee {
 			'unlisted'            => [],
 			'twice'               => [],
 			'no_dump'             => false,
+			'db_segment_bytes'     => 0,
 			'records_per_segment' => 0,
 			'head'                => [],
 			'secret'              => random_bytes( 32 ),
@@ -80,12 +81,17 @@ final class SauvegardeFabriquee {
 
 		[ $dump, $tables ] = self::dump( $spec );
 		if ( '' !== $dump && ! $spec['no_dump'] ) { // no_dump : les tables restent au manifeste, sans segment `db`.
-			$kinds[]   = 'db';
-			$streams[] = static function ( PayloadWriter $w ) use ( $dump ): void {
-				for ( $at = 0; $at < strlen( $dump ); $at += 65536 ) {
-					$w->sql( $at, substr( $dump, $at, 65536 ) );
-				}
-			};
+			// db_segment_bytes : le dump est coupé tous les N octets, sans égard aux instructions (une instruction peut chevaucher deux segments).
+			$part = (int) $spec['db_segment_bytes'] > 0 ? (int) $spec['db_segment_bytes'] : strlen( $dump );
+			for ( $from = 0; $from < strlen( $dump ); $from += $part ) {
+				$kinds[]   = 'db';
+				$streams[] = static function ( PayloadWriter $w ) use ( $dump, $from, $part ): void {
+					$piece = substr( $dump, $from, $part );
+					for ( $at = 0; $at < strlen( $piece ); $at += 65536 ) {
+						$w->sql( $from + $at, substr( $piece, $at, 65536 ) );
+					}
+				};
+			}
 		}
 		foreach ( $layout['segments'] as $records ) {
 			$kinds[]   = 'files';
