@@ -7,7 +7,7 @@
   l'hôte Windows ne peut PAS l'être d'ici : voir mesure-bascule.md pour la portée réelle.
 #>
 param(
-	[Parameter(Mandatory)][ValidateSet('Preparer', 'Passage', 'Debit', 'Vider', 'Retirer')][string]$Action,
+	[Parameter(Mandatory)][ValidateSet('Preparer', 'Passage', 'Debit', 'DebitClasses', 'Vider', 'Retirer')][string]$Action,
 	[ValidateSet('A', 'B', 'W')][string]$Type = 'A',
 	[ValidateSet('froid', 'chaud')][string]$Etat = 'froid',
 	[string]$Etiquette = '',
@@ -43,6 +43,12 @@ switch ($Action) {
 	'Passage' {
 		if ($Etat -eq 'froid') { Vider-Cache }
 		$ligne = Lancer-Mesure @('passage', $Type, "$Etat-$Etiquette", "$WalkMs")
+		$ligne | Where-Object { $_ -like '{*' } | Add-Content (Join-Path $sortie 'mesure-froid.jsonl')
+		$ligne
+	}
+	'DebitClasses' {
+		if ($Etat -eq 'froid') { Vider-Cache }
+		$ligne = Lancer-Mesure @('debit-classes', "$Etat-$Etiquette") $false
 		$ligne | Where-Object { $_ -like '{*' } | Add-Content (Join-Path $sortie 'mesure-froid.jsonl')
 		$ligne
 	}

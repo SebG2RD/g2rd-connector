@@ -7,7 +7,8 @@ function Stat($v) { $v = @($v | Sort-Object); '{0:N1} [{1:N1} - {2:N1}] (n={3})'
 foreach ($g in ($rows | Group-Object { $_.mode + ' ' + ($_.etiquette -replace '-c\d+$', '') })) {
 	$r = $g.Group
 	"== $($g.Name)"
-	if ($r[0].mode -eq 'W') { '  parcours ms : ' + (Stat ($r | % ms)) }
+	if ($r[0].mode -eq 'debit-classes') { $r[0].classes.PSObject.Properties | ForEach-Object { $n = $_.Name; '  {0,-12} {1:N2} ms/fichier  {2:N0} Mio/s' -f $n, ($r | ForEach-Object { $_.classes.$n.ms_par_fichier } | Measure-Object -Average).Average, ($r | ForEach-Object { $_.classes.$n.Mio_par_s } | Measure-Object -Average).Average } }
+	elseif ($r[0].mode -eq 'W') { '  parcours ms : ' + (Stat ($r | % ms)) }
 	elseif ($r[0].mode -eq 'debit') { '  1er passage Mio/s : ' + (Stat ($r | % { $_.passage1.Mio_par_s })); '  2e passage  Mio/s : ' + (Stat ($r | % { $_.passage2.Mio_par_s })) }
 	else {
 		'  total ms      : ' + (Stat ($r | % total_ms))

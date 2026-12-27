@@ -287,6 +287,36 @@ if ( 'preparer' === $mode ) {
 		$out[ "passage$pass" ] = [ 'fichiers' => $count, 'Mio' => round( $bytes / 1048576 ), 's' => round( $s, 2 ), 'Mio_par_s' => round( $bytes / 1048576 / $s ) ];
 	}
 	echo json_encode( [ 'mode' => 'debit', 'etiquette' => $argv[2] ?? '' ] + $meta + $out ) . "\n";
+} elseif ( 'debit-classes' === $mode ) {
+	// Lecture SANS hachage (le calcul SHA-256 de PHP plafonne à ~200 Mio/s et masquerait le disque), par classe de taille, fichiers tirés au hasard (graine fixe).
+	$rows    = charger_liste();
+	$dir     = dossier_restauration();
+	$classes = [ '<4Kio' => [ 0, 4096, 8000 ], '4-32Kio' => [ 4096, 32768, 5000 ], '32-256Kio' => [ 32768, 262144, 3000 ], '256Kio-1Mio' => [ 262144, 1048576, 600 ], '1-10Mio' => [ 1048576, 10485760, 150 ], '>=10Mio' => [ 10485760, PHP_INT_MAX, 20 ] ];
+	mt_srand( 11 );
+	shuffle( $rows );
+	$out = [];
+	foreach ( $classes as $name => [ $min, $max, $take ] ) {
+		$bytes = 0;
+		$count = 0;
+		$t0    = hrtime( true );
+		foreach ( $rows as [ $n, , , $size ] ) {
+			if ( $size < $min || $size >= $max ) {
+				continue;
+			}
+			$h = fopen( sprintf( '%s/f/%09d', $dir, $n ), 'rb' );
+			while ( ! feof( $h ) && false !== fread( $h, 1048576 ) ) {
+				// lecture seule.
+			}
+			fclose( $h );
+			$bytes += $size;
+			if ( ++$count >= $take ) {
+				break;
+			}
+		}
+		$s            = ms( $t0 ) / 1000;
+		$out[ $name ] = [ 'fichiers' => $count, 'Mio' => round( $bytes / 1048576, 1 ), 's' => round( $s, 2 ), 'ms_par_fichier' => round( $s * 1000 / max( 1, $count ), 2 ), 'Mio_par_s' => round( $bytes / 1048576 / max( 0.001, $s ), 1 ) ];
+	}
+	echo json_encode( [ 'mode' => 'debit-classes', 'etiquette' => $argv[2] ?? '' ] + $meta + [ 'classes' => $out ], JSON_UNESCAPED_SLASHES ) . "\n";
 } elseif ( 'passage' === $mode && 'W' === ( $argv[2] ?? '' ) ) {
 	echo json_encode( [ 'mode' => 'W', 'etiquette' => $label ] + $meta + walk_site() ) . "\n";
 } elseif ( 'passage' === $mode && in_array( $argv[2] ?? '', [ 'A', 'B' ], true ) ) {
