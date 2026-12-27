@@ -7,8 +7,8 @@
  * `staged.jsonl` tronqué à sa longueur validée).
  *
  * Ordre : les manifestes de toutes les sauvegardes d'abord (ils disent qui porte quel fichier), puis,
- * pour chaque sauvegarde, tous ses segments `db` dans une seule tranche (le dump n'est jamais écrit en
- * clair), puis un segment `files` entier par tranche. Rien du manifeste, du dump ni d'un segment n'est
+ * pour chaque sauvegarde, ses segments `db` (le dump n'est jamais écrit en clair ; la passe est reprenable
+ * au segment par un report scellé, DbCarry, R2-7 bis), puis un segment `files` entier par tranche. Rien du manifeste, du dump ni d'un segment n'est
  * cru avant d'avoir été recoupé avec l'index.
  *
  * @package G2RD\Connector
@@ -18,6 +18,7 @@ declare(strict_types=1);
 
 namespace G2RD\Connector\Backup\Restore;
 
+use G2RD\Connector\Backup\Crypto\Sodium;
 use G2RD\Connector\Backup\Format\BackupIndex;
 use G2RD\Connector\Backup\Format\FormatError;
 use G2RD\Connector\Backup\Format\SegmentHeader;
@@ -37,6 +38,18 @@ final class Stager {
 
 	private const DIR_MODE = 0755;
 
+	/**
+	 * Plafond provisoire d'un segment `db` (compressé et chiffré, d'après l'index) : le dépassement de la tranche est d'un segment
+	 * (le banc R2-11 donne 2,6 s pour 53 Mo ; la taille cible d'un segment est de 64 Mio). À trancher par le propriétaire.
+	 */
+	public const MAX_DB_SEGMENT_BYTES = 268435456;
+
+	/**
+	 * Plafond provisoire du SQL d'une sauvegarde (2 Gio) : le banc R2-11 a mesuré 1,2 Gio (20 Mio/s), que la reprise rend faisable ;
+	 * au-delà, le goulot est l'import (R3), non mesuré. À trancher par le propriétaire.
+	 */
+	public const MAX_DB_SQL_BYTES = 2147483648;
+
 	private const KINDS = [
 		'db'       => SegmentHeader::KIND_DB,
 		'files'    => SegmentHeader::KIND_FILES,
@@ -52,8 +65,13 @@ final class Stager {
 	/** @var array{tree: array<string, array<string, mixed>>, unreadable_kept: int, unreadable_paths: list<string>}|null Arbre final calculé une fois par appel. */
 	private ?array $tree = null;
 
+	private readonly DbCarry $carry;
+
 	/**
-	 * @param int $recheck_bytes Écart entre deux contrôles de place pendant l'écriture des blobs.
+	 * @param int          $recheck_bytes        Écart entre deux contrôles de place pendant l'écriture des blobs.
+	 * @param DbCarry|null $carry                Report scellé de la passe `db` ; celui du dossier de la restauration par défaut.
+	 * @param int          $max_db_bytes         Plafond du SQL en clair d'une sauvegarde (MAX_DB_SQL_BYTES).
+	 * @param int          $max_db_segment_bytes Plafond d'un segment `db` d'après l'index (MAX_DB_SEGMENT_BYTES).
 	 */
 	public function __construct(
 		private readonly SegmentReader $reader,
@@ -61,8 +79,12 @@ final class Stager {
 		private readonly string $dir,
 		private readonly DiskBudget $disk,
 		private readonly StageChecks $checks,
-		private readonly int $recheck_bytes = DiskBudget::RECHECK_BYTES
+		private readonly int $recheck_bytes = DiskBudget::RECHECK_BYTES,
+		?DbCarry $carry = null,
+		private readonly int $max_db_bytes = self::MAX_DB_SQL_BYTES,
+		private readonly int $max_db_segment_bytes = self::MAX_DB_SEGMENT_BYTES
 	) {
+		$this->carry = $carry ?? new DbCarry( $dir, new Sodium() );
 	}
 
 	/**
@@ -87,11 +109,15 @@ final class Stager {
 			'counts'       => [],
 			'warnings'     => [],
 			'dump'         => [],
+			'db_carry'     => null,
 			'manifest_sha' => [],
 			'done'         => false,
 		];
 		if ( [] === $backups ) {
 			throw new RestoreRefused( RestoreRefused::INDEX_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+		if ( null !== $stage['db_carry'] && 'db' !== $stage['step'] ) { // un report n'existe que pendant la passe `db` : l'état a été modifié.
+			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 		}
 		$this->indexes   = [];
 		$this->manifests = [];
@@ -101,7 +127,7 @@ final class Stager {
 		do {
 			$stage = match ( $stage['step'] ) {
 				'manifest' => $this->manifest( $backups, $stage ),
-				'db'       => $this->database( $backups, $stage ),
+				'db'       => $this->database( $backups, $stage, $deadline ),
 				'files'    => $this->files( $backups, $stage ),
 				'dirs'     => $this->directories( $backups, $stage ),
 				default    => $this->checks->run( $backups, $stage, $this->tree( $backups ), $deadline, $this->restores_files( $backups ) ),
@@ -330,16 +356,24 @@ final class Stager {
 	}
 
 	/**
-	 * Tous les segments `db` d'une sauvegarde, dans une seule tranche : rien n'est gardé entre deux appels.
+	 * Les segments `db` d'une sauvegarde, dans l'ordre. La passe est reprenable (R2-7 bis) : à la première
+	 * frontière de segment après l'échéance, l'état de la lecture est scellé (DbCarry) et la tranche rend la
+	 * main ; la suivante le rouvre. Aucun octet du SQL n'est gardé entre deux tranches, même chiffré : le
+	 * report porte l'état du lecteur à sa dernière instruction complète et la position du début de
+	 * l'instruction en attente, que la reprise relit depuis son segment. Une tranche lit au moins un
+	 * segment neuf, donc la passe avance toujours.
 	 *
 	 * @param list<Backup> $backups
 	 * @param Stage        $stage
 	 * @return Stage
+	 * @throws RestoreRefused DB_TOO_LARGE, DB_CARRY_INVALID, DUMP_REFUSED…
 	 */
-	private function database( array $backups, array $stage ): array {
+	private function database( array $backups, array $stage, int $deadline ): array {
 		$backup   = $backups[ $stage['backup'] ];
 		$index    = $this->index( $backup );
 		$manifest = $this->manifest_of( $backup );
+		$numbers  = self::segments_of( $index, 'db' );
+		self::assert_db_size( $index, $this->max_db_bytes, $this->max_db_segment_bytes );
 		$urls     = [];
 		$options  = $manifest['head']['table_prefix'] . 'options';
 		$suspects = PrefixGuard::candidates( array_map( 'strval', array_keys( $manifest['tables'] ) ), $manifest['head']['table_prefix'] );
@@ -369,34 +403,272 @@ final class Stager {
 				}
 			}
 		);
+		$from   = 0;
+		$skip   = 0;
+		$lens   = [];
+		$before = 0; // octets de SQL des segments avant `$from` (chaque octet compté une fois pour le plafond et `db_bytes`).
+		$anchor = $stage['db_carry'];
+		if ( null !== $anchor ) {
+			[ $from, $skip, $lens, $before ] = $this->resume_database( $dump, $urls, $backup, (array) $anchor, count( $numbers ) );
+		}
 		// Octets du SQL en clair, comptés à la lecture : la taille des segments est celle du texte compressé et chiffré, qui sous-estime la place de l'import (revue, constat 3).
-		$bytes = 0;
-		foreach ( self::segments_of( $index, 'db' ) as $n ) {
+		$read = function ( int $position, int $skipped, int $already ) use ( $backup, $numbers, $dump ): int {
+			$length = 0;
 			$this->each_record(
 				$backup,
-				$n,
+				$numbers[ $position ],
 				'db',
-				static function ( array $record ) use ( $dump, &$bytes ): void {
+				function ( array $record ) use ( $dump, &$length, $skipped, $already ): void {
 					if ( 'sql' !== $record['type'] ) {
 						throw new RestoreRefused( RestoreRefused::PAYLOAD_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
 					}
-					$bytes += strlen( $record['data'] );
-					$dump->push( $record['data'] );
+					$data    = (string) $record['data'];
+					$earlier = $length;
+					$length += strlen( $data );
+					if ( $already + $length > $this->max_db_bytes ) {
+						throw new RestoreRefused( RestoreRefused::DB_TOO_LARGE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+					}
+					if ( $length <= $skipped ) {
+						return; // entièrement avant le début de l'instruction en attente : déjà validé par une tranche précédente.
+					}
+					$dump->push( $earlier < $skipped ? (string) substr( $data, $skipped - $earlier ) : $data );
 				}
 			);
+
+			return $length;
+		};
+		$total      = count( $numbers );
+		$cumulative = $before;
+		// Relecture de l'instruction en attente : jamais interrompue, elle ne compte pas comme progrès.
+		foreach ( $lens as $i => $expected ) {
+			$length = $read( $from + $i, 0 === $i ? $skip : 0, $cumulative );
+			if ( $length !== $expected ) {
+				throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+			}
+			$cumulative += $length;
+		}
+		if ( $dump->pending_bytes() !== (int) array_sum( $lens ) - $skip ) {
+			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+		for ( $position = $from + count( $lens ); $position < $total; $position++ ) {
+			$length      = $read( $position, 0, $cumulative );
+			$lens[]      = $length;
+			$cumulative += $length;
+			if ( $position + 1 < $total && time() >= $deadline ) {
+				$stage['db_carry'] = $this->park_database( $dump, $urls, $backup, $anchor, $position + 1, $from, $skip, $lens, $before );
+
+				return $stage;
+			}
 		}
 		$done = $dump->finish();
 		if ( $stage['backup'] + 1 >= count( $backups ) ) { // comparé ici, sur la dernière : les valeurs, sans borne, ne passent pas dans l'état (revue, constat 6).
 			$this->checks->compare_urls( $urls );
 		}
+		$this->carry->discard( $backup['backup_id'] );
+		$stage['db_carry']                     = null;
 		$stage['dump'][ $backup['backup_id'] ] = [
 			'foreign_keys' => $done['foreign_keys'],
 			'tables'       => count( $done['tables'] ),
-			'db_bytes'     => $bytes,
+			'db_bytes'     => $cumulative,
 			'charset'      => $manifest['head']['db_charset'],
 		];
 
 		return $this->enter_files( $backups, $stage );
+	}
+
+	/**
+	 * Rouvre le report de la passe `db` : état du lecteur, URL du site, et où relire l'instruction en attente.
+	 *
+	 * @param array<string, string>                                    $urls   Reçoit siteurl et home vus avant la coupure.
+	 * @param Backup                                                   $backup
+	 * @param array<string, mixed>                                     $anchor
+	 * @return array{0: int, 1: int, 2: list<int>, 3: int} Rang du segment de départ, octets à sauter, longueurs des segments relus, octets de SQL avant lui.
+	 * @throws RestoreRefused DB_CARRY_INVALID.
+	 */
+	private function resume_database( DumpStatements $dump, array &$urls, array $backup, array $anchor, int $segments ): array {
+		$plain = $this->carry->open( $backup['secret'], $backup['backup_id'], $anchor );
+		try {
+			$state = self::decode_carry( $plain );
+		} finally {
+			$this->carry->wipe( $plain );
+		}
+		$lens = $state['lens'];
+		$from = $state['from'];
+		$skip = $state['skip'];
+		// Les segments relus et le prochain forment un intervalle du bon côté de la fin ; l'instruction en attente commence dans le premier relu.
+		if ( $from + count( $lens ) !== $anchor['next'] || $anchor['next'] >= $segments
+			|| ( [] === $lens ? 0 !== $skip : $skip >= $lens[0] ) ) {
+			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+		$dump->resume( $state['point'] );
+		$urls = $state['urls'];
+
+		return [ $from, $skip, $lens, $state['bytes_before'] ];
+	}
+
+	/**
+	 * Scelle l'état de la lecture à la frontière d'un segment et rend la nouvelle ancre.
+	 *
+	 * @param array<string, string> $urls
+	 * @param Backup                $backup
+	 * @param array<string, mixed>|null $previous Ancre du report ouvert par cette tranche.
+	 * @param list<int>             $lens Longueurs en SQL des segments `$from` à `$next - 1`.
+	 * @return array<string, mixed>
+	 * @throws RestoreRefused DB_TOO_LARGE, DB_CARRY_INVALID.
+	 */
+	private function park_database( DumpStatements $dump, array $urls, array $backup, ?array $previous, int $next, int $from, int $skip, array $lens, int $before ): array {
+		$pending = $dump->pending_bytes();
+		$start   = (int) array_sum( $lens ) - $pending; // début de l'instruction en attente, compté depuis le début du segment `$from`.
+		if ( $pending > 0 && $start < $skip ) {
+			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+		$new_from = $next;
+		$new_skip = 0;
+		$offset   = 0;
+		if ( $pending > 0 ) {
+			foreach ( $lens as $i => $length ) {
+				if ( $start < $offset + $length ) {
+					$new_from = $from + $i;
+					$new_skip = $start - $offset;
+					break;
+				}
+				$offset += $length;
+			}
+		} else {
+			$offset = (int) array_sum( $lens );
+		}
+		$bytes_before = $before + $offset; // octets des segments entièrement avant le nouveau départ.
+		$plain   = self::encode_carry( $dump->checkpoint(), $urls, $new_from, $new_skip, array_slice( $lens, $new_from - $from ), $bytes_before );
+		try {
+			return $this->carry->seal( $backup['secret'], $backup['backup_id'], $next, $previous, $plain );
+		} finally {
+			$this->carry->wipe( $plain );
+		}
+	}
+
+	/**
+	 * Clair du report : l'état du lecteur sans aucun octet de SQL, les URL vues, et où relire.
+	 * Les valeurs binaires (noms de tables, URL) passent en base64 : JSON n'admet que de l'UTF-8.
+	 *
+	 * @param array{header: bool, count: int, ended: bool, dropped: string|null, tables: array<string, int>, foreign_keys: bool} $point
+	 * @param array<string, string> $urls
+	 * @param list<int>             $lens
+	 */
+	private static function encode_carry( array $point, array $urls, int $from, int $skip, array $lens, int $before ): string {
+		$tables = [];
+		foreach ( $point['tables'] as $name => $rows ) {
+			$tables[] = [ base64_encode( (string) $name ), $rows ];
+		}
+		$seen = [];
+		foreach ( $urls as $key => $value ) {
+			$seen[ $key ] = base64_encode( $value );
+		}
+
+		return json_encode( // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- JSON_THROW_ON_ERROR : un report mal formé n'est jamais écrit.
+			[
+				'v'            => 1,
+				'point'        => [
+					'header'       => $point['header'],
+					'count'        => $point['count'],
+					'ended'        => $point['ended'],
+					'dropped'      => null === $point['dropped'] ? null : base64_encode( $point['dropped'] ),
+					'tables'       => $tables,
+					'foreign_keys' => $point['foreign_keys'],
+				],
+				'urls'         => $seen,
+				'from'         => $from,
+				'skip'         => $skip,
+				'lens'         => array_values( $lens ),
+				'bytes_before' => $before,
+			],
+			JSON_THROW_ON_ERROR
+		);
+	}
+
+	/**
+	 * Relit le clair d'un report déjà authentifié ; la forme est quand même recontrôlée (refus, jamais correction).
+	 *
+	 * @return array{point: array<string, mixed>, urls: array<string, string>, from: int, skip: int, lens: list<int>, bytes_before: int}
+	 * @throws RestoreRefused DB_CARRY_INVALID.
+	 */
+	private static function decode_carry( string $plain ): array {
+		try {
+			$data = json_decode( $plain, true, 6, JSON_THROW_ON_ERROR );
+		} catch ( \JsonException ) {
+			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+		$keys = [ 'v', 'point', 'urls', 'from', 'skip', 'lens', 'bytes_before' ];
+		if ( ! is_array( $data ) || array_keys( $data ) !== $keys || 1 !== $data['v'] || ! is_array( $data['point'] ) || ! is_array( $data['urls'] )
+			|| ! is_int( $data['from'] ) || $data['from'] < 0 || ! is_int( $data['skip'] ) || $data['skip'] < 0
+			|| ! is_int( $data['bytes_before'] ) || $data['bytes_before'] < 0 || ! is_array( $data['lens'] ) || ! array_is_list( $data['lens'] ) ) {
+			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+		foreach ( $data['lens'] as $length ) {
+			if ( ! is_int( $length ) || $length < 0 ) {
+				throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+			}
+		}
+		$point = $data['point'];
+		if ( array_keys( $point ) !== [ 'header', 'count', 'ended', 'dropped', 'tables', 'foreign_keys' ] || ! is_array( $point['tables'] ) || ! array_is_list( $point['tables'] ) ) {
+			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+		$tables = [];
+		foreach ( $point['tables'] as $pair ) {
+			$name = is_array( $pair ) && 2 === count( $pair ) && array_is_list( $pair ) && is_string( $pair[0] ) ? base64_decode( $pair[0], true ) : false;
+			if ( false === $name || isset( $tables[ $name ] ) ) {
+				throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+			}
+			$tables[ $name ] = $pair[1];
+		}
+		$point['tables']  = $tables;
+		$point['dropped'] = null === $point['dropped'] ? null : ( is_string( $point['dropped'] ) ? base64_decode( $point['dropped'], true ) : false );
+		$urls             = [];
+		foreach ( $data['urls'] as $key => $value ) {
+			$decoded = is_string( $value ) ? base64_decode( $value, true ) : false;
+			if ( ! in_array( $key, [ 'siteurl', 'home' ], true ) || false === $decoded ) {
+				throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+			}
+			$urls[ (string) $key ] = $decoded;
+		}
+		if ( false === $point['dropped'] ) {
+			throw new RestoreRefused( RestoreRefused::DB_CARRY_INVALID ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
+
+		return [
+			'point'        => $point,
+			'urls'         => $urls,
+			'from'         => $data['from'],
+			'skip'         => $data['skip'],
+			'lens'         => $data['lens'],
+			'bytes_before' => $data['bytes_before'],
+		];
+	}
+
+	/**
+	 * Plafond de taille, d'après l'index signé (R2-7 bis, option C) : un segment `db` trop gros fait dépasser la tranche
+	 * d'autant, et une base trop grosse n'est pas relue en un temps raisonnable. La taille de l'index est celle du texte
+	 * compressé et chiffré : elle sous-estime le SQL, un second contrôle porte sur les octets en clair, pendant la passe.
+	 *
+	 * @param array<string, mixed> $index         Index signé et vérifié.
+	 * @param int                  $max_total     Octets de segments `db`, au plus.
+	 * @param int                  $max_segment   Octets d'un segment `db`, au plus.
+	 * @throws RestoreRefused DB_TOO_LARGE.
+	 */
+	public static function assert_db_size( array $index, int $max_total = self::MAX_DB_SQL_BYTES, int $max_segment = self::MAX_DB_SEGMENT_BYTES ): void {
+		$total = 0;
+		foreach ( (array) $index['segments'] as $segment ) {
+			if ( 'db' !== $segment['kind'] ) {
+				continue;
+			}
+			$bytes = (int) $segment['bytes'];
+			if ( $bytes > $max_segment ) {
+				throw new RestoreRefused( RestoreRefused::DB_TOO_LARGE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+			}
+			$total += $bytes;
+		}
+		if ( $total > $max_total ) {
+			throw new RestoreRefused( RestoreRefused::DB_TOO_LARGE ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- phrase constante.
+		}
 	}
 
 	/**

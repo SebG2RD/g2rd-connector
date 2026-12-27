@@ -142,6 +142,15 @@ final class DbCarry {
 	}
 
 	/**
+	 * Efface le clair d'un report rendu par open() (même effacement que pour les clés, par Sodium::wipe() : l'effacement direct de l'extension lève en compat).
+	 *
+	 * @param string $bytes Clair à effacer, remplacé en place.
+	 */
+	public function wipe( string &$bytes ): void {
+		$this->sodium->wipe( $bytes );
+	}
+
+	/**
 	 * Retire tous les rapports d'une sauvegarde (fin de sa passe `db`). Les autres noms restent.
 	 *
 	 * @param string $backup Identifiant de la sauvegarde (32 hex).
