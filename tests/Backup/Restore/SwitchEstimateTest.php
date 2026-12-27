@@ -19,7 +19,9 @@ final class SwitchEstimateTest extends TestCase {
 
 	public function test_estimation_et_budget(): void {
 		// 10 000 fichiers et 12 tables, 150 µs par renommage mesuré : 2 renommages par fichier, 2 par table.
-		self::assertSame( 3004, SwitchEstimate::estimate_ms( 10000, 12, 150.0, 0, 1.0, 0 ) );
+		// Le terme par fichier (1,1 ms) s'applique dès qu'il y a des fichiers (M-relecture 27/12) : 3 004 ms de renommages + 11 000 ms.
+		self::assertSame( 14004, SwitchEstimate::estimate_ms( 10000, 12, 150.0, 0, 1.0, 0 ) );
+		self::assertEqualsWithDelta( 3003.6, SwitchEstimate::renames_ms( 10000, 12, 150.0 ), 0.001 );
 		// Relecture des empreintes dans la requête (I3) : 1 000 Mio hachés à 500 000 octets/ms (2 098 ms), lus à froid à 524 288 octets/ms (2 000 ms), plus le parcours du site mesuré (1 200 ms) ; aucun fichier, donc pas de terme par fichier.
 		self::assertSame( 5298, SwitchEstimate::estimate_ms( 0, 0, 150.0, 1048576000, 500000.0, 1200 ) );
 		self::assertSame( 15000, SwitchEstimate::budget_ms( 30 ) );
@@ -39,14 +41,15 @@ final class SwitchEstimateTest extends TestCase {
 		$files = 100466;
 		$bytes = 9518371402;
 		// Renommage mesuré par le banc (214 µs en moyenne) et SHA-256 en mémoire (230 Mio/s = 241 172 octets/ms).
-		$a = SwitchEstimate::estimate_ms( $files, 0, 214.0, 0, 241172.0, 0 );
+		$a = SwitchEstimate::renames_ms( $files, 0, 214.0 ); // A n'a pas de relecture : les renommages seuls.
 		$b = SwitchEstimate::estimate_ms( $files, 0, 214.0, $bytes, 241172.0, 0 );
 
-		// A : ReturnPoint seul, 41,3 s mesurées à froid, à ± 30 %.
+		// A : ReturnPoint seul, 41,3 s mesurées à froid, à ± 30 %, et du côté sûr (pas sous la moyenne mesurée).
 		self::assertEqualsWithDelta( 41300, $a, 0.30 * 41300 );
-		// B : avec relecture, 180,5 s mesurées à froid, à ± 30 %, et du côté sûr (jamais en dessous du plus rapide des trois passages : 151,2 s).
+		self::assertGreaterThanOrEqual( 41300, $a );
+		// B : avec relecture, 180,5 s mesurées à froid, à ± 30 %, et du côté sûr (pas sous le passage le plus lent des trois : 195,8 s).
 		self::assertEqualsWithDelta( 180500, $b, 0.30 * 180500 );
-		self::assertGreaterThanOrEqual( 151200, $b );
+		self::assertGreaterThanOrEqual( 195800, $b );
 	}
 
 	/** Entre ≈ 11 000 et ≈ 24 000 fichiers, l'ancienne estimation donnait à tort le feu vert (durée réelle à froid ≈ 1,8 ms par fichier, au-delà de 20 s). */
@@ -57,7 +60,7 @@ final class SwitchEstimateTest extends TestCase {
 			$estimate = SwitchEstimate::estimate_ms( $files, 0, 214.0, $files * $bytes_per_file, 241172.0, 0 );
 			self::assertGreaterThan( $budget, $estimate, $files . ' fichiers doivent être refusés.' );
 		}
-		// Un petit site reste accepté : 2 000 fichiers, ≈ 3,6 s.
+		// Un petit site reste accepté : 2 000 fichiers, ≈ 4,2 s.
 		self::assertLessThan( $budget, SwitchEstimate::estimate_ms( 2000, 0, 214.0, 2000 * $bytes_per_file, 241172.0, 0 ) );
 	}
 

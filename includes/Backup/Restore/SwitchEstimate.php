@@ -40,15 +40,19 @@ final class SwitchEstimate {
 	 * Deux renommages par fichier (mise de côté, mise en place) et par table, plus la relecture de
 	 * l'empreinte de chaque blob dans la requête (I3) : hachage (débit mesuré en mémoire) + lecture à froid
 	 * (terme par fichier + terme par octet), plus le parcours du site vivant (mesuré par final_checks() avec FileWalker).
-	 * Le terme de relecture n'existe que s'il y a des octets à relire ($hash_bytes > 0) ; un arbre de fichiers tous vides n'a pas de relecture à estimer.
+	 * Le terme par fichier s'applique dès qu'il y a des fichiers (même vides : l'ouverture se paie) ; les termes par octet, seulement s'il y a des octets.
 	 */
 	public static function estimate_ms( int $files, int $tables, float $rename_us, int $hash_bytes, float $hash_bytes_per_ms, int $walk_ms ): int {
-		$renames = ( 2 * $files + 2 * $tables ) * $rename_us / 1000;
-		$hashing = $hash_bytes > 0
-			? $hash_bytes / max( 1.0, $hash_bytes_per_ms ) + $hash_bytes / self::COLD_READ_BYTES_PER_MS + $files * self::COLD_READ_MS_PER_FILE
-			: 0.0;
+		$renames = self::renames_ms( $files, $tables, $rename_us );
+		$hashing = ( $hash_bytes > 0 ? $hash_bytes / max( 1.0, $hash_bytes_per_ms ) + $hash_bytes / self::COLD_READ_BYTES_PER_MS : 0.0 )
+			+ $files * self::COLD_READ_MS_PER_FILE;
 
 		return (int) ceil( $renames + $hashing + $walk_ms );
+	}
+
+	/** Renommages seuls (deux par fichier et par table), en millisecondes : le terme de ReturnPoint, sans relecture. */
+	public static function renames_ms( int $files, int $tables, float $rename_us ): float {
+		return ( 2 * $files + 2 * $tables ) * $rename_us / 1000;
 	}
 
 	/** Débit de SHA-256 sur ce serveur, en octets par milliseconde (8 Mio hachés en mémoire). */
